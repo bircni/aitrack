@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-11-25T17:10:57.289Z",
+  "retrievedAt": "2026-11-28T15:29:28.290Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -225,18 +225,11 @@
       "cre": false,
       "cwe": false
     },
-    "google-vertex/deepseek-ai/deepseek-v3.1-maas": {
-      "i": 0.6,
-      "o": 1.7,
-      "cw": 0.6,
-      "cr": 0.06,
-      "cwe": false
-    },
-    "google-vertex/deepseek-ai/deepseek-v3.2-maas": {
-      "i": 0.56,
-      "o": 1.68,
-      "cw": 0.56,
-      "cr": 0.056,
+    "google-vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas": {
+      "i": 0.3,
+      "o": 1.2,
+      "cw": 0.3,
+      "cr": 0.006,
       "cwe": false
     },
     "google-vertex/gemini-2.5-flash": {
@@ -418,14 +411,6 @@
       "cr": 0.015,
       "cwe": false
     },
-    "google-vertex/meta/llama-3.3-70b-instruct-maas": {
-      "i": 0.72,
-      "o": 0.72,
-      "cw": 0.72,
-      "cr": 0.072,
-      "cre": false,
-      "cwe": false
-    },
     "google-vertex/meta/llama-4-maverick-17b-128e-instruct-maas": {
       "i": 0.35,
       "o": 1.15,
@@ -458,33 +443,11 @@
       "cre": false,
       "cwe": false
     },
-    "google-vertex/moonshotai/kimi-k2-thinking-maas": {
-      "i": 0.6,
-      "o": 2.5,
-      "cw": 0.6,
-      "cr": 0.06,
-      "cwe": false
-    },
     "google-vertex/openai/gpt-oss-120b-maas": {
       "i": 0.09,
       "o": 0.36,
       "cw": 0.09,
       "cr": 0.009,
-      "cre": false,
-      "cwe": false
-    },
-    "google-vertex/openai/gpt-oss-20b-maas": {
-      "i": 0.07,
-      "o": 0.25,
-      "cw": 0.07,
-      "cr": 0.007,
-      "cwe": false
-    },
-    "google-vertex/qwen/qwen3-235b-a22b-instruct-2507-maas": {
-      "i": 0.22,
-      "o": 0.88,
-      "cw": 0.22,
-      "cr": 0.022000000000000002,
       "cre": false,
       "cwe": false
     },
@@ -535,20 +498,6 @@
       "o": 6,
       "cw": 2,
       "cr": 0.5,
-      "cwe": false
-    },
-    "google-vertex/zai-org/glm-4.7-maas": {
-      "i": 0.6,
-      "o": 2.2,
-      "cw": 0.6,
-      "cr": 0.06,
-      "cwe": false
-    },
-    "google-vertex/zai-org/glm-5-maas": {
-      "i": 1,
-      "o": 3.2,
-      "cw": 1,
-      "cr": 0.1,
       "cwe": false
     },
     "google-vertex/zai-org/glm-5.2-maas": {

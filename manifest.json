@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-25T17:10:57.289Z",
+  "updatedAt": "2026-11-28T15:29:28.290Z",
   "files": {
     "supplement": "supplement.json",
     "litellm": "litellm.json",
     "modelsDev": "models_dev.json"
   },
   "hashes": {
-    "supplement": "07b24d31a8d8f1abb0e8f7006d6901460d7999918e4c099be0ebe0ef86350536",
-    "litellm": "f9cfb48da49fd567c5338fa23c231f81c99d9608a4e5635ca6c0275e140485bf",
-    "modelsDev": "3a302e0ab43b1d6031d3163968a0c160d1834aab9f5d94a4fc029bacba716bc3"
+    "supplement": "3b7396492ccc46eaa5eb36e95bf4e6967100202ff33aca97a8008dbcbc885830",
+    "litellm": "388ce9c7b9985b3817531d557a853841010550eecc2798e9910bc10b6a05b567",
+    "modelsDev": "5436f3895c1a869844204ae7e4ea4bc831f18f4f9b200b39de439d44b2ae7a96"
   }
 }
