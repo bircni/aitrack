@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-11-28T15:29:28.290Z",
+  "retrievedAt": "2026-12-02T02:20:22.360Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -78,18 +78,6 @@
       "o": 20,
       "cw": 5,
       "cr": 0.2
-    },
-    "anthropic/claude-sonnet-4-5": {
-      "i": 3,
-      "o": 15,
-      "cw": 3.75,
-      "cr": 0.3
-    },
-    "anthropic/claude-sonnet-4-5-20250929": {
-      "i": 3,
-      "o": 15,
-      "cw": 3.75,
-      "cr": 0.3
     },
     "anthropic/claude-sonnet-4-6": {
       "i": 3,
@@ -187,12 +175,6 @@
       "cw": 6.25,
       "cr": 0.5
     },
-    "google-vertex/claude-sonnet-4-5@20250929": {
-      "i": 3,
-      "o": 15,
-      "cw": 3.75,
-      "cr": 0.3
-    },
     "google-vertex/claude-sonnet-4-6@default": {
       "i": 3,
       "o": 15,
@@ -232,13 +214,6 @@
       "cr": 0.006,
       "cwe": false
     },
-    "google-vertex/gemini-2.5-flash": {
-      "i": 0.3,
-      "o": 2.5,
-      "cw": 0.3,
-      "cr": 0.03,
-      "cwe": false
-    },
     "google-vertex/gemini-2.5-flash-image": {
       "i": 0.3,
       "o": 2.5,
@@ -247,26 +222,12 @@
       "cre": false,
       "cwe": false
     },
-    "google-vertex/gemini-2.5-flash-lite": {
-      "i": 0.1,
-      "o": 0.4,
-      "cw": 0.1,
-      "cr": 0.01,
-      "cwe": false
-    },
     "google-vertex/gemini-2.5-flash-tts": {
       "i": 0.5,
       "o": 10,
       "cw": 0.5,
       "cr": 0.05,
       "cre": false,
-      "cwe": false
-    },
-    "google-vertex/gemini-2.5-pro": {
-      "i": 1.25,
-      "o": 10,
-      "cw": 1.25,
-      "cr": 0.125,
       "cwe": false
     },
     "google-vertex/gemini-2.5-pro-tts": {
@@ -362,17 +323,17 @@
       "cwe": false
     },
     "google-vertex/gemini-4-argon": {
-      "i": 2,
-      "o": 10,
-      "cw": 2,
-      "cr": 0.1,
+      "i": 4,
+      "o": 20,
+      "cw": 4,
+      "cr": 0.2,
       "cwe": false
     },
     "google-vertex/gemini-4-carbon": {
-      "i": 2,
-      "o": 10,
-      "cw": 2,
-      "cr": 0.1,
+      "i": 4,
+      "o": 20,
+      "cw": 4,
+      "cr": 0.2,
       "cwe": false
     },
     "google-vertex/gemini-4-hydrogen": {
@@ -449,20 +410,6 @@
       "cw": 0.09,
       "cr": 0.009,
       "cre": false,
-      "cwe": false
-    },
-    "google-vertex/xai/grok-4.1-fast-non-reasoning": {
-      "i": 0.2,
-      "o": 0.5,
-      "cw": 0.2,
-      "cr": 0.05,
-      "cwe": false
-    },
-    "google-vertex/xai/grok-4.1-fast-reasoning": {
-      "i": 0.2,
-      "o": 0.5,
-      "cw": 0.2,
-      "cr": 0.05,
       "cwe": false
     },
     "google-vertex/xai/grok-4.20-non-reasoning": {
@@ -552,10 +499,10 @@
       "cwe": false
     },
     "google/gemini-2.5-pro": {
-      "i": 1.25,
-      "o": 10,
-      "cw": 1.25,
-      "cr": 0.125,
+      "i": 0.75,
+      "o": 3.75,
+      "cw": 0.75,
+      "cr": 0.075,
       "cwe": false
     },
     "google/gemini-2.5-pro-preview-tts": {
@@ -678,17 +625,17 @@
       "cwe": false
     },
     "google/gemini-4-argon": {
-      "i": 2,
-      "o": 10,
-      "cw": 2,
-      "cr": 0.1,
+      "i": 4,
+      "o": 20,
+      "cw": 4,
+      "cr": 0.2,
       "cwe": false
     },
     "google/gemini-4-carbon": {
-      "i": 2,
-      "o": 10,
-      "cw": 2,
-      "cr": 0.1,
+      "i": 4,
+      "o": 20,
+      "cw": 4,
+      "cr": 0.2,
       "cwe": false
     },
     "google/gemini-4-hydrogen": {
@@ -894,10 +841,10 @@
       "cwe": false
     },
     "openai/gpt-5.6": {
-      "i": 4,
-      "o": 20,
-      "cw": 5,
-      "cr": 0.4
+      "i": 5,
+      "o": 30,
+      "cw": 6.25,
+      "cr": 0.5
     },
     "openai/gpt-5.6-luna": {
       "i": 0.2,
@@ -906,10 +853,10 @@
       "cr": 0.02
     },
     "openai/gpt-5.6-sol": {
-      "i": 4,
-      "o": 20,
-      "cw": 5,
-      "cr": 0.4
+      "i": 5,
+      "o": 30,
+      "cw": 6.25,
+      "cr": 0.5
     },
     "openai/gpt-5.6-terra": {
       "i": 2,
@@ -986,10 +933,10 @@
       "cr": 0.1
     },
     "openai/gpt-daybreak-blue-latest": {
-      "i": 4,
-      "o": 20,
-      "cw": 5,
-      "cr": 0.4
+      "i": 5,
+      "o": 30,
+      "cw": 6.25,
+      "cr": 0.5
     },
     "openai/gpt-daybreak-red-latest": {
       "i": 12.5,

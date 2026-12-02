@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-28T15:29:28.290Z",
+  "updatedAt": "2026-12-02T02:20:22.360Z",
   "comment": "First-party pricing from tables/*.json. Catalogs supply additional models.",
   "claude": {
     "models": {
@@ -243,8 +243,8 @@
         "outputPerMillion": 0.5
       },
       "gpt-5.6-sol": {
-        "inputPerMillion": 4,
-        "outputPerMillion": 20
+        "inputPerMillion": 5,
+        "outputPerMillion": 30
       },
       "gpt-5.6-terra": {
         "inputPerMillion": 2,
