@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-02T02:20:22.360Z",
+  "retrievedAt": "2026-12-03T07:12:21.111Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -689,13 +689,6 @@
       "cr": 0.2,
       "cwe": false
     },
-    "openai/chatgpt-image-latest": {
-      "i": 5,
-      "o": 10,
-      "cw": 5,
-      "cr": 1.25,
-      "cwe": false
-    },
     "openai/gpt-4.1": {
       "i": 2,
       "o": 8,
@@ -943,13 +936,6 @@
       "o": 75,
       "cw": 15.625,
       "cr": 1.25
-    },
-    "openai/gpt-image-1.5": {
-      "i": 5,
-      "o": 10,
-      "cw": 5,
-      "cr": 1.25,
-      "cwe": false
     },
     "openai/o3": {
       "i": 2,
