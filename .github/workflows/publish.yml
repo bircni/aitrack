@@ -46,6 +46,10 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Verified here, before anything is released, as the crate job must compile nothing.
+      - name: Package aitrack-pricing
+        run: cargo package --locked -p aitrack-pricing
+
   cli:
     name: Build the CLI (${{ matrix.npm }})
     needs: version
@@ -344,6 +348,7 @@ jobs:
             --draft=false \
             "${flags[@]}"
 
+  # id-token reaches every step, so no dependency code runs here: `--no-verify` builds nothing.
   crate:
     name: Publish aitrack-pricing to crates.io
     needs: release
@@ -373,11 +378,6 @@ jobs:
           if grep -q "\"vers\":\"${GITHUB_REF_NAME#v}\"" <<<"$index"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
-
-      # Compiled before the token exists, so no build script runs with it.
-      - name: Package
-        if: steps.published.outputs.skip != 'true'
-        run: cargo package --locked -p aitrack-pricing
 
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         if: steps.published.outputs.skip != 'true'
