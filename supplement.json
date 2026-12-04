@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T14:47:52.841Z",
+  "updatedAt": "2026-12-04T19:25:39.572Z",
   "comment": "First-party pricing from tables/*.json. Catalogs supply additional models.",
   "claude": {
     "models": {
@@ -108,7 +108,7 @@
       "claude-sonnet-5-5": {
         "inputPerMillion": 2,
         "outputPerMillion": 10,
-        "cacheReadPerMillion": 0.09999999999999999,
+        "cacheReadPerMillion": 0.1,
         "cacheCreatePerMillion": 2.5
       },
       "claude-sonnet-5": {

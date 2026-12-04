@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-04T14:47:52.841Z",
+  "retrievedAt": "2026-12-04T19:25:39.572Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -694,6 +694,169 @@
       "o": 12,
       "cw": 2,
       "cr": 0.2,
+      "cwe": false
+    },
+    "mistral/codestral-2508": {
+      "i": 0.3,
+      "o": 0.9,
+      "cw": 0.3,
+      "cr": 0.03,
+      "cwe": false
+    },
+    "mistral/codestral-latest": {
+      "i": 0.3,
+      "o": 0.9,
+      "cw": 0.3,
+      "cr": 0.03,
+      "cwe": false
+    },
+    "mistral/deepseek-v4-1-flash-1017": {
+      "i": 0.3,
+      "o": 1.2,
+      "cw": 0.3,
+      "cr": 0.007,
+      "cwe": false
+    },
+    "mistral/magistral-medium-latest": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
+      "cwe": false
+    },
+    "mistral/ministral-14b-2512": {
+      "i": 0.2,
+      "o": 0.2,
+      "cw": 0.2,
+      "cr": 0.02,
+      "cwe": false
+    },
+    "mistral/ministral-14b-latest": {
+      "i": 0.2,
+      "o": 0.2,
+      "cw": 0.2,
+      "cr": 0.02,
+      "cwe": false
+    },
+    "mistral/ministral-3b-2512": {
+      "i": 0.1,
+      "o": 0.1,
+      "cw": 0.1,
+      "cr": 0.01,
+      "cwe": false
+    },
+    "mistral/ministral-3b-latest": {
+      "i": 0.1,
+      "o": 0.1,
+      "cw": 0.1,
+      "cr": 0.01,
+      "cwe": false
+    },
+    "mistral/ministral-8b-2512": {
+      "i": 0.15,
+      "o": 0.15,
+      "cw": 0.15,
+      "cr": 0.015,
+      "cwe": false
+    },
+    "mistral/ministral-8b-latest": {
+      "i": 0.15,
+      "o": 0.15,
+      "cw": 0.15,
+      "cr": 0.015,
+      "cwe": false
+    },
+    "mistral/mistral-embed": {
+      "i": 0.1,
+      "o": 0,
+      "cw": 0.1,
+      "cr": 0.01,
+      "cwe": false
+    },
+    "mistral/mistral-large-2512": {
+      "i": 0.5,
+      "o": 1.5,
+      "cw": 0.5,
+      "cr": 0.05,
+      "cwe": false
+    },
+    "mistral/mistral-large-4": {
+      "i": 0.7,
+      "o": 2.1,
+      "cw": 0.7,
+      "cr": 0.07,
+      "cwe": false
+    },
+    "mistral/mistral-large-latest": {
+      "i": 0.7,
+      "o": 2.1,
+      "cw": 0.7,
+      "cr": 0.07,
+      "cwe": false
+    },
+    "mistral/mistral-medium-2604": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
+      "cwe": false
+    },
+    "mistral/mistral-medium-latest": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
+      "cwe": false
+    },
+    "mistral/mistral-small-2603": {
+      "i": 0.15,
+      "o": 0.6,
+      "cw": 0.15,
+      "cr": 0.015,
+      "cwe": false
+    },
+    "mistral/mistral-small-latest": {
+      "i": 0.15,
+      "o": 0.6,
+      "cw": 0.15,
+      "cr": 0.015,
+      "cwe": false
+    },
+    "mistral/voxtral-small-2507": {
+      "i": 0.1,
+      "o": 0.3,
+      "cw": 0.1,
+      "cr": 0.010000000000000002,
+      "cre": false,
+      "cwe": false
+    },
+    "mistral/voxtral-small-latest": {
+      "i": 0.1,
+      "o": 0.3,
+      "cw": 0.1,
+      "cr": 0.010000000000000002,
+      "cre": false,
+      "cwe": false
+    },
+    "mistral/zai-glm-5-3": {
+      "i": 1.4,
+      "o": 4.4,
+      "cw": 1.4,
+      "cr": 0.14,
+      "cwe": false
+    },
+    "mistral/zai-glm-5-3-flash": {
+      "i": 0.15,
+      "o": 0.5,
+      "cw": 0.15,
+      "cr": 0.03,
+      "cwe": false
+    },
+    "mistral/zai-glm-5-4": {
+      "i": 1.4,
+      "o": 4.4,
+      "cw": 1.4,
+      "cr": 0.14,
       "cwe": false
     },
     "openai/gpt-4.1": {
