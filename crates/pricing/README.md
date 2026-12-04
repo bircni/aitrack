@@ -13,8 +13,8 @@ if let Some(rates) = pricing.rates("mistral", "mistral-medium-latest") {
 ```
 
 `rates(provider, model)` takes `claude`, `codex` (or `openai`), `gemini`, `mistral`, or any other
-provider as the catalogs prefix its keys (`xai`, `cursor`), and returns the input, output and
-cached-input price per million tokens.
+provider as the catalogs prefix its keys (`xai`), and returns the input, output and cached-input
+price per million tokens. Only published prices are returned; an unlisted model is `None`.
 
 ## Staying current
 

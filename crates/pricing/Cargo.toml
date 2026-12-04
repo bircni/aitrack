@@ -9,7 +9,7 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["llm", "pricing", "tokens", "claude", "mistral"]
 categories = ["api-bindings"]
-include = ["src/**", "tables/*.json", "snapshot/*.json", "README.md"]
+include = ["src/**", "tables/*.json", "snapshot/*.json", "tests/**", "README.md"]
 publish = true
 
 [lints]

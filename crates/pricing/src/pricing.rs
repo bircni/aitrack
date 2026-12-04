@@ -90,10 +90,11 @@ impl Pricing {
     }
 
     /// The list price of `model` at `provider`: `claude`, `codex`, `gemini`, `mistral`, or any
-    /// other provider as the catalogs prefix its keys (`xai`, `cursor`).
+    /// other provider as the catalogs prefix its keys (`xai`).
     ///
     /// Claude and Codex ids are folded as aitrack folds them (release dates, effort labels);
-    /// other ids are looked up as given, `-latest` aliases included.
+    /// other ids are looked up as given, `-latest` aliases included. Only published prices are
+    /// returned: a model nothing lists is `None`, where aitrack guesses from its family.
     #[must_use]
     pub fn rates(&self, provider: &str, model: &str) -> Option<Rates> {
         match provider {
@@ -110,14 +111,12 @@ impl Pricing {
             }
             "codex" | "openai" => {
                 let id = canonical_model_id(model);
-                let found = self
-                    .lookup_codex(&id, None)
-                    .or_else(|| self.catalog_rates(&id, &["openai"]).map(CodexPricing::from))?;
-                Some(Rates {
+                let table = self.lookup_codex(&id, None).map(|found| Rates {
                     input: found.input_per_million,
                     output: found.output_per_million,
                     cached_input: found.input_per_million * CACHE_READ_RATE_MULTIPLIER,
-                })
+                });
+                table.or_else(|| self.catalog_rates(&id, &["openai"]).map(Rates::from))
             }
             "gemini" | "google" => self.qualified_rates(model, &["gemini", "google"]),
             other => self.qualified_rates(model, &[other]),
@@ -136,6 +135,7 @@ mod tests {
     use indexmap::IndexMap;
 
     use super::{Pricing, Rates};
+    use crate::catalog::{Catalog, ModelRates};
     use crate::pack::Pack;
 
     #[test]
@@ -157,8 +157,20 @@ mod tests {
         }
         assert_eq!(bundled.rates("mistral", "claude-sonnet-4-5"), None, "a bare key is not a Mistral price");
 
+        let listed = ModelRates {
+            input: 2.5,
+            output: 10.0,
+            cache_write: 2.5,
+            cache_read: 1.25,
+            cache_read_explicit: true,
+            cache_write_explicit: false,
+        };
+        let catalog = Catalog { entries: IndexMap::from([("openai/gpt-listed".to_owned(), listed)]) };
+        let published = Pricing::new(bundled.supplement, catalog, Catalog::default());
+        assert_eq!(published.rates("openai", "gpt-listed").map(|rates| rates.cached_input), Some(1.25));
+
         let files: IndexMap<String, String> =
-            serde_json::from_str(include_str!("../../core/tests/fixtures/pricing/synthetic-pack.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/synthetic-pack.json")).unwrap();
         let body = |name: &str| files[name].as_bytes();
         let pack = Pack::parse(body("supplement.json"), body("litellm.json"), body("models_dev.json")).unwrap();
         assert_eq!(Pricing::from_pack(pack).updated_at(), "2099-01-01T00:00:00.000Z");

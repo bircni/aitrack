@@ -80,7 +80,11 @@ fn bundled_tables_price_every_model_as_4x_does() {
 #[test]
 fn a_newer_pack_merges_and_fills_gaps_from_catalogs_as_4x_does() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("pack.json"), fixture("synthetic-pack.json").trim_end()).unwrap();
+    std::fs::write(
+        dir.path().join("pack.json"),
+        include_str!("../../pricing/tests/fixtures/synthetic-pack.json").trim_end(),
+    )
+    .unwrap();
     let store = PricingStore::open(dir.path());
     check(&store.current(), &fixture("costs-pack.json"));
 }

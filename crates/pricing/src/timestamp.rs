@@ -68,8 +68,9 @@ pub fn parse_timestamp(text: &str, local: &TimeZone) -> Option<Timestamp> {
     civil.to_zoned(zone).ok().map(|zoned| zoned.timestamp())
 }
 
+/// Without an offset, UTC: a pack means the same on every machine.
 pub(crate) fn parse(text: &str) -> Option<Timestamp> {
-    parse_timestamp(text, &TimeZone::system())
+    parse_timestamp(text, &TimeZone::UTC)
 }
 
 /// `Date.prototype.toISOString`: always milliseconds and `Z`.

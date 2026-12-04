@@ -370,7 +370,7 @@ mod tests {
     }
 
     fn pack_files() -> IndexMap<String, String> {
-        let text = include_str!("../../tests/fixtures/pricing/synthetic-pack.json");
+        let text = include_str!("../../../pricing/tests/fixtures/synthetic-pack.json");
         serde_json::from_str(text).unwrap()
     }
 

@@ -178,7 +178,7 @@ builds and checks every file without releasing:
   the `WINGET_TOKEN` secret, a classic token with `public_repo` scope.
 
 A tag with a `-` is a prerelease: npm publishes it under `next`, the GitHub release never becomes
-latest, and the Homebrew and winget jobs are skipped. After a failure, re-run the failed jobs; the
+latest, and the crates.io, Homebrew and winget jobs are skipped. After a failure, re-run the failed jobs; the
 draft job replaces assets with the same names and `publish-npm` skips what already published.
 
 Windows builds are unsigned; macOS builds are ad hoc signed and not notarized.
