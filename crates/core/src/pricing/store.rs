@@ -1,18 +1,19 @@
-//! The bundled tables with a complete, validated pack from the `pricing` branch laid over them.
+//! The bundled tables and catalog snapshot with a complete, validated pack from the `pricing` branch laid over them.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
+use aitrack_pricing::{Pricing, merge_supplement};
 use indexmap::IndexMap;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::catalog::{Catalog, parse_compact_catalog};
+use super::catalog::parse_compact_catalog;
 use super::model_pricing::ModelPricing;
-use super::supplement::{Override, Overrides, Supplement, bundled_supplement, parse_supplement};
+use super::supplement::{Supplement, bundled_supplement, parse_supplement};
 use crate::Locked;
 use crate::env::Env;
 use crate::fs::write_file_atomic;
@@ -107,66 +108,6 @@ fn is_stale(state: Option<&SourceState>, now: Timestamp) -> bool {
     since(instant(state.and_then(|s| s.fetched_at.as_deref()))).is_none_or(|age| age >= REFRESH_INTERVAL)
 }
 
-fn merge_overrides<P: Clone>(local: &Overrides<P>, remote: &Overrides<P>) -> Overrides<P> {
-    let mut merged = local.clone();
-    for (model, entries) in remote {
-        let mut by_cutoff: IndexMap<String, Override<P>> = IndexMap::new();
-        for entry in local.get(model).into_iter().flatten().chain(entries) {
-            by_cutoff.insert(entry.before.clone(), entry.clone());
-        }
-        let mut list: Vec<Override<P>> = by_cutoff.into_values().collect();
-        list.sort_by(|a, b| locale_compare(&a.before, &b.before));
-        merged.insert(model.clone(), list);
-    }
-    merged
-}
-
-/// Remote rules in order, with each bundled-only rule kept ahead of the next shared, possibly broader one.
-fn merge_rules<T: Clone>(local: &[T], remote: &[T], key: impl Fn(&T) -> &str) -> Vec<T> {
-    let mut merged: Vec<T> = remote.to_vec();
-    let remote_keys: std::collections::HashSet<&str> = remote.iter().map(&key).collect();
-    for (index, rule) in local.iter().enumerate() {
-        if remote_keys.contains(key(rule)) {
-            continue;
-        }
-        let next = local[index + 1..].iter().find(|entry| remote_keys.contains(key(entry)));
-        let position = next.map_or(merged.len(), |next| {
-            merged.iter().position(|entry| key(entry) == key(next)).unwrap_or(merged.len())
-        });
-        merged.insert(position, rule.clone());
-    }
-    merged
-}
-
-fn merge_maps<V: Clone>(local: &IndexMap<String, V>, remote: &IndexMap<String, V>) -> IndexMap<String, V> {
-    let mut merged = local.clone();
-    for (key, value) in remote {
-        merged.insert(key.clone(), value.clone());
-    }
-    merged
-}
-
-/// A newer remote supplement over the bundled one: pack build times do not guarantee every bundled entry exists remotely.
-fn merge_supplement(local: &Supplement, remote: &Supplement) -> Supplement {
-    let newer = match (instant(Some(&remote.updated_at)), instant(Some(&local.updated_at))) {
-        (Some(remote_at), Some(local_at)) => remote_at > local_at,
-        _ => false,
-    };
-    if !newer {
-        return local.clone();
-    }
-    let mut merged = remote.clone();
-    merged.claude.models = merge_maps(&local.claude.models, &remote.claude.models);
-    merged.claude.overrides = merge_overrides(&local.claude.overrides, &remote.claude.overrides);
-    merged.claude.family_fallback = merge_maps(&local.claude.family_fallback, &remote.claude.family_fallback);
-    merged.codex.current = merge_maps(&local.codex.current, &remote.codex.current);
-    merged.codex.historical = merge_maps(&local.codex.historical, &remote.codex.historical);
-    merged.codex.overrides = merge_overrides(&local.codex.overrides, &remote.codex.overrides);
-    merged.codex.family_fallback =
-        merge_rules(&local.codex.family_fallback, &remote.codex.family_fallback, |rule| rule.pattern.as_str());
-    merged
-}
-
 struct Loaded {
     pricing: ModelPricing,
     files: Option<IndexMap<String, String>>,
@@ -189,7 +130,7 @@ struct PackState {
 }
 
 impl PricingStore {
-    /// Reads `<dir>/pack.json` and `state.json`; an incomplete pack falls back to the bundled tables.
+    /// Reads `<dir>/pack.json` and `state.json`; an incomplete pack falls back to the bundled rates.
     #[must_use]
     pub fn open(dir: &Path) -> Self {
         let local = bundled_supplement();
@@ -202,11 +143,7 @@ impl PricingStore {
             for source in state.sources.values_mut() {
                 source.fetched_at = None;
             }
-            Loaded {
-                pricing: ModelPricing::new(local.clone(), Catalog::default(), Catalog::default()),
-                files: None,
-                unverified: false,
-            }
+            Loaded { pricing: Self::bundled(), files: None, unverified: false }
         });
         Self {
             dir: dir.to_owned(),
@@ -216,10 +153,10 @@ impl PricingStore {
         }
     }
 
-    /// The bundled tables only, for tests and offline tools.
+    /// The bundled tables and catalog snapshot, for tests and offline tools.
     #[must_use]
     pub fn bundled() -> ModelPricing {
-        ModelPricing::new(bundled_supplement(), Catalog::default(), Catalog::default())
+        Pricing::bundled().into()
     }
 
     fn load(dir: &Path, local: &Supplement) -> Option<Loaded> {
@@ -233,7 +170,7 @@ impl PricingStore {
         let models_dev = parse_compact_catalog(&parse_body(body("models_dev.json")?, hash("modelsDev")).ok()?)?;
         let unverified = manifest.hashes.is_none();
         Some(Loaded {
-            pricing: ModelPricing::new(merge_supplement(local, &supplement), litellm, models_dev),
+            pricing: ModelPricing::new(merge_supplement(local, &supplement, locale_compare), litellm, models_dev),
             files: Some(files),
             unverified,
         })
@@ -350,7 +287,7 @@ impl PricingStore {
         let supplement = parse_supplement(&supplement_file.value).ok_or_else(invalid)?;
         let litellm = parse_compact_catalog(&litellm_file.value).ok_or_else(invalid)?;
         let models_dev = parse_compact_catalog(&models_dev_file.value).ok_or_else(invalid)?;
-        let next = ModelPricing::new(merge_supplement(&self.local, &supplement), litellm, models_dev);
+        let next = ModelPricing::new(merge_supplement(&self.local, &supplement, locale_compare), litellm, models_dev);
 
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let files = [&supplement_file, &litellm_file, &models_dev_file, &manifest_file];

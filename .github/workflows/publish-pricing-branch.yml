@@ -4,14 +4,14 @@ name: Publish pricing pack branch
 # Daily rebuild pulls LiteLLM + models.dev, merges Claude/Codex IO into the
 # published supplement, and commits on top of the branch history when rates changed.
 # Apps cache under ~/.config/aitrack/pricing/.
-# No pack ships with a release; only crates/core/pricing-tables/*.json are bundled as the offline baseline.
+# No pack ships with a release; crates/pricing/tables/*.json and a catalog snapshot are bundled as the offline baseline.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'crates/core/pricing-tables/**'
+      - 'crates/pricing/**'
       - 'crates/core/src/pricing/**'
       - 'crates/xtask/**'
       - '.github/workflows/publish-pricing-branch.yml'

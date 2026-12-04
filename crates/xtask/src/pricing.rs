@@ -13,14 +13,16 @@ use serde_json::{Map, Value, json};
 
 const LITELLM_URL: &str = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
 const MODELS_DEV_URL: &str = "https://models.dev/api.json";
-const MODELS_DEV_PROVIDERS: [&str; 6] = ["anthropic", "openai", "cursor", "xai", "google", "google-vertex"];
+const MODELS_DEV_PROVIDERS: [&str; 7] = ["anthropic", "openai", "cursor", "xai", "google", "google-vertex", "mistral"];
 /// First-party keys and bare Claude/GPT ids; aggregator markups such as regional Bedrock are dropped.
-const LITELLM_PREFIXES: [&str; 10] = [
+const LITELLM_PREFIXES: [&str; 12] = [
     "anthropic/",
     "openai/",
     "cursor/",
     "xai/",
     "google/",
+    "gemini/",
+    "mistral/",
     "claude-",
     "gpt-",
     "codex",
@@ -348,7 +350,11 @@ mod tests {
             "anthropic/claude-x": { "input_cost_per_token": 3e-6, "output_cost_per_token": 1.5e-5,
                 "cache_creation_input_token_cost": 3.75e-6, "cache_read_input_token_cost": 3e-7,
                 "input_cost_per_token_above_200k_tokens": 6e-6 },
-            "o3": { "input_cost_per_token": 2e-6, "output_cost_per_token": 8e-6 }
+            "o3": { "input_cost_per_token": 2e-6, "output_cost_per_token": 8e-6 },
+            "mistral/m-latest": { "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6,
+                "cache_creation_input_token_cost": 1e-6, "cache_read_input_token_cost": 5e-7 },
+            "gemini/g": { "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6,
+                "cache_creation_input_token_cost": 1e-6, "cache_read_input_token_cost": 5e-7 }
         });
         let compact = compact_litellm(root.as_object().unwrap(), "2026-01-01T00:00:00.000Z").unwrap();
         assert_eq!(
@@ -356,6 +362,8 @@ mod tests {
             to_string_pretty(&json!({
                 "anthropic/claude-x": { "i": 3, "o": 15, "cw": 3.75, "cr": 0.3, "ia": 6 },
                 "claude-x": { "i": 3, "o": 15, "cw": 3, "cr": 0.3, "fast": 6, "cwe": false },
+                "gemini/g": { "i": 1, "o": 2, "cw": 1, "cr": 0.5 },
+                "mistral/m-latest": { "i": 1, "o": 2, "cw": 1, "cr": 0.5 },
                 "o3": { "i": 2, "o": 8, "cw": 2, "cr": 0.199_999_999_999_999_98, "cre": false, "cwe": false }
             }))
             .unwrap()
@@ -364,7 +372,7 @@ mod tests {
 
     #[test]
     fn the_supplement_is_one_every_version_accepts() {
-        let tables = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/pricing-tables");
+        let tables = Path::new(env!("CARGO_MANIFEST_DIR")).join("../pricing/tables");
         let supplement = Tables::read(&tables).unwrap().supplement().unwrap();
         assert_eq!(supplement["cursor"], json!({ "models": {}, "fastMultipliers": {}, "aliases": [] }));
         assert!(aitrack_core::pricing::supplement::parse_supplement(&supplement).is_some());

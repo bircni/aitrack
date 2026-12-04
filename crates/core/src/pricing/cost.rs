@@ -71,7 +71,7 @@ pub fn find_claude_pricing(
     reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
 )]
 fn claude_cost(pricing: &ClaudePricing, tokens: &TokenBuckets, one_hour: u64) -> f64 {
-    cost_from_rates(&pricing.rates(), tokens) + (one_hour as f64 * pricing.input_per_million * 2.0) / 1_000_000.0
+    cost_from_rates(&pricing.into(), tokens) + (one_hour as f64 * pricing.input_per_million * 2.0) / 1_000_000.0
 }
 
 #[expect(

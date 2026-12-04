@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::types::TokenCounts;
 
-/// Cache reads bill at a tenth of the base input rate for every Codex model and most Claude ones.
-pub const CACHE_READ_RATE_MULTIPLIER: f64 = 0.1;
+pub use aitrack_pricing::supplement::CACHE_READ_RATE_MULTIPLIER;
+use aitrack_pricing::supplement::ClaudePricing;
 
 /// Per-million-token rates for the four buckets Claude bills separately.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -13,6 +13,17 @@ pub struct FullRates {
     pub output_per_million: f64,
     pub cache_read_per_million: f64,
     pub cache_write_per_million: f64,
+}
+
+impl From<&ClaudePricing> for FullRates {
+    fn from(pricing: &ClaudePricing) -> Self {
+        Self {
+            input_per_million: pricing.input_per_million,
+            output_per_million: pricing.output_per_million,
+            cache_read_per_million: pricing.cache_read_per_million,
+            cache_write_per_million: pricing.cache_create_per_million,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

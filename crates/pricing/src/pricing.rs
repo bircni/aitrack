@@ -1,0 +1,168 @@
+use crate::catalog::{Catalog, ModelRates, find_catalog_rates};
+use crate::model_id::{canonical_model_id, canonicalize_claude_model_id};
+use crate::pack::{Pack, bundled_catalogs, merge_supplement};
+use crate::supplement::{
+    CACHE_READ_RATE_MULTIPLIER, ClaudePricing, CodexPricing, Overrides, Supplement, bundled_supplement,
+};
+
+/// One model's list price in USD per million tokens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rates {
+    pub input: f64,
+    pub output: f64,
+    /// Input read from the provider's prompt cache.
+    pub cached_input: f64,
+}
+
+/// First-party rates and their dated overrides, with the catalogs filling the gaps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pricing {
+    pub supplement: Supplement,
+    pub primary: Catalog,
+    pub secondary: Catalog,
+}
+
+fn pick_override<P: Copy>(overrides: &Overrides<P>, id: &str, usage_date: Option<&str>) -> Option<P> {
+    let date = usage_date?;
+    overrides.get(id)?.iter().find(|entry| date < entry.before.as_str()).map(|entry| entry.pricing)
+}
+
+impl Pricing {
+    #[must_use]
+    pub const fn new(supplement: Supplement, primary: Catalog, secondary: Catalog) -> Self {
+        Self { supplement, primary, secondary }
+    }
+
+    /// The tables and the catalog snapshot compiled into this crate.
+    #[must_use]
+    pub fn bundled() -> Self {
+        let (primary, secondary) = bundled_catalogs();
+        Self::new(bundled_supplement(), primary, secondary)
+    }
+
+    /// A downloaded pack over the bundled tables, which win while they are the newer ones.
+    #[must_use]
+    pub fn from_pack(pack: Pack) -> Self {
+        Self::new(merge_supplement(&bundled_supplement(), &pack.supplement, str::cmp), pack.litellm, pack.models_dev)
+    }
+
+    /// When the first-party rates were last changed.
+    #[must_use]
+    pub fn updated_at(&self) -> &str {
+        &self.supplement.updated_at
+    }
+
+    /// `id` as the Claude table keys it; `usage_date` (`YYYY-MM-DD`) picks a rate that has since changed.
+    #[must_use]
+    pub fn lookup_claude(&self, id: &str, usage_date: Option<&str>) -> Option<ClaudePricing> {
+        let claude = &self.supplement.claude;
+        pick_override(&claude.overrides, id, usage_date).or_else(|| claude.models.get(id).copied())
+    }
+
+    #[must_use]
+    pub fn claude_family_fallback(&self, family: &str) -> Option<ClaudePricing> {
+        self.supplement.claude.family_fallback.get(family).copied()
+    }
+
+    /// `id` as the Codex table keys it; `usage_date` (`YYYY-MM-DD`) picks a rate that has since changed.
+    #[must_use]
+    pub fn lookup_codex(&self, id: &str, usage_date: Option<&str>) -> Option<CodexPricing> {
+        let codex = &self.supplement.codex;
+        pick_override(&codex.overrides, id, usage_date)
+            .or_else(|| codex.current.get(id).copied())
+            .or_else(|| codex.historical.get(id).copied())
+    }
+
+    /// The catalogs' rates for a model one of `providers` (catalog key prefixes) sells.
+    #[must_use]
+    pub fn catalog_rates(&self, id: &str, providers: &[&str]) -> Option<ModelRates> {
+        find_catalog_rates(&self.primary, id, providers).or_else(|| find_catalog_rates(&self.secondary, id, providers))
+    }
+
+    /// Provider-qualified keys only: a bare catalog key names no seller.
+    fn qualified_rates(&self, model: &str, providers: &[&str]) -> Option<Rates> {
+        [&self.primary, &self.secondary]
+            .into_iter()
+            .find_map(|catalog| {
+                providers.iter().find_map(|provider| catalog.entries.get(&format!("{provider}/{model}")).copied())
+            })
+            .map(Rates::from)
+    }
+
+    /// The list price of `model` at `provider`: `claude`, `codex`, `gemini`, `mistral`, or any
+    /// other provider as the catalogs prefix its keys (`xai`, `cursor`).
+    ///
+    /// Claude and Codex ids are folded as aitrack folds them (release dates, effort labels);
+    /// other ids are looked up as given, `-latest` aliases included.
+    #[must_use]
+    pub fn rates(&self, provider: &str, model: &str) -> Option<Rates> {
+        match provider {
+            "claude" | "claude_code" | "anthropic" => {
+                let id = canonicalize_claude_model_id(model);
+                let found = self
+                    .lookup_claude(&id, None)
+                    .or_else(|| self.catalog_rates(&id, &["anthropic"]).map(ClaudePricing::from))?;
+                Some(Rates {
+                    input: found.input_per_million,
+                    output: found.output_per_million,
+                    cached_input: found.cache_read_per_million,
+                })
+            }
+            "codex" | "openai" => {
+                let id = canonical_model_id(model);
+                let found = self
+                    .lookup_codex(&id, None)
+                    .or_else(|| self.catalog_rates(&id, &["openai"]).map(CodexPricing::from))?;
+                Some(Rates {
+                    input: found.input_per_million,
+                    output: found.output_per_million,
+                    cached_input: found.input_per_million * CACHE_READ_RATE_MULTIPLIER,
+                })
+            }
+            "gemini" | "google" => self.qualified_rates(model, &["gemini", "google"]),
+            other => self.qualified_rates(model, &[other]),
+        }
+    }
+}
+
+impl From<ModelRates> for Rates {
+    fn from(rates: ModelRates) -> Self {
+        Self { input: rates.input, output: rates.output, cached_input: rates.cache_read }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indexmap::IndexMap;
+
+    use super::{Pricing, Rates};
+    use crate::pack::Pack;
+
+    #[test]
+    fn prices_each_provider_offline_and_from_a_downloaded_pack() {
+        let bundled = Pricing::bundled();
+        assert_eq!(
+            bundled.rates("claude", "claude-sonnet-4-5-20250929"),
+            Some(Rates { input: 3.0, output: 15.0, cached_input: 0.3 })
+        );
+        assert_eq!(
+            bundled.rates("codex", "gpt-5.1-codex-high"),
+            Some(Rates { input: 1.25, output: 10.0, cached_input: 0.125 })
+        );
+        for (provider, model) in
+            [("mistral", "mistral-medium-latest"), ("mistral", "mistral-small-latest"), ("gemini", "gemini-2.5-pro")]
+        {
+            let rates = bundled.rates(provider, model).unwrap();
+            assert!(rates.input > 0.0 && rates.output > rates.input && rates.cached_input < rates.input, "{model}");
+        }
+        assert_eq!(bundled.rates("mistral", "claude-sonnet-4-5"), None, "a bare key is not a Mistral price");
+
+        let files: IndexMap<String, String> =
+            serde_json::from_str(include_str!("../../core/tests/fixtures/pricing/synthetic-pack.json")).unwrap();
+        let body = |name: &str| files[name].as_bytes();
+        let pack = Pack::parse(body("supplement.json"), body("litellm.json"), body("models_dev.json")).unwrap();
+        assert_eq!(Pricing::from_pack(pack).updated_at(), "2099-01-01T00:00:00.000Z");
+        let broken = Pack::parse(body("supplement.json"), b"{}", body("models_dev.json"));
+        assert_eq!(broken.unwrap_err().to_string(), "invalid pricing pack file litellm.json");
+    }
+}
