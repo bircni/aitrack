@@ -394,7 +394,7 @@ mod tests {
     fn downloads_a_pack_then_stays_fresh_for_a_day_and_revalidates_with_etags() {
         let dir = tempfile::tempdir().unwrap();
         let store = PricingStore::open(dir.path());
-        assert_eq!(store.current().updated_at(), "2026-09-29T00:00:00.000Z");
+        assert_eq!(store.current().updated_at(), "2026-12-04T00:00:00.000Z");
         let script = Script::default();
         let files = pack_files();
         serve_pack(&script, &files);
@@ -434,7 +434,7 @@ mod tests {
         serve_pack(&script, &files);
         let failed = store.refresh_if_due(&script, &env(), at("2099-01-02T00:00:00Z"), false);
         assert!(failed.failed && failed.reason == "refresh failed: hash mismatch", "{failed:?}");
-        assert_eq!(store.current().updated_at(), "2026-09-29T00:00:00.000Z");
+        assert_eq!(store.current().updated_at(), "2026-12-04T00:00:00.000Z");
         let backing_off = store.refresh_if_due(&script, &env(), at("2099-01-02T00:29:00Z"), false);
         assert_eq!(backing_off.reason, "cache still fresh");
         let retried = store.refresh_if_due(&script, &env(), at("2099-01-02T00:31:00Z"), false);

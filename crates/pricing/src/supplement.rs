@@ -200,6 +200,6 @@ mod tests {
 
     #[test]
     fn every_bundled_table_parses_and_dates_the_supplement() {
-        assert_eq!(bundled_supplement().updated_at, "2026-09-29T00:00:00.000Z");
+        assert_eq!(bundled_supplement().updated_at, "2026-12-04T00:00:00.000Z");
     }
 }

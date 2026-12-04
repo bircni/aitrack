@@ -10,7 +10,7 @@ use crate::supplement::{
 pub struct Rates {
     pub input: f64,
     pub output: f64,
-    /// Input read from the provider's prompt cache.
+    /// Input read from the provider's prompt cache; the input price where no source lists one.
     pub cached_input: f64,
 }
 
@@ -101,15 +101,26 @@ impl Pricing {
     /// other provider as the catalogs prefix its keys (`xai`).
     ///
     /// Claude and Codex ids are folded as aitrack folds them (release dates, effort labels);
-    /// other ids are looked up as given, `-latest` aliases included. Only published prices are
+    /// other ids are looked up as given, `-latest` aliases included. Only listed prices are
     /// returned: a model nothing lists is `None`, where aitrack guesses from its family.
     #[must_use]
     pub fn rates(&self, provider: &str, model: &str) -> Option<Rates> {
+        self.lookup(provider, model, None)
+    }
+
+    /// [`Self::rates`] as they were on `date` (`YYYY-MM-DD`), for the Claude and Codex models
+    /// whose past prices the tables record. No source lists a price change ahead of its day.
+    #[must_use]
+    pub fn rates_on(&self, provider: &str, model: &str, date: &str) -> Option<Rates> {
+        self.lookup(provider, model, Some(date))
+    }
+
+    fn lookup(&self, provider: &str, model: &str, date: Option<&str>) -> Option<Rates> {
         match provider {
             "claude" | "claude_code" | "anthropic" => {
                 let id = canonicalize_claude_model_id(model);
                 let found = self
-                    .lookup_claude(&id, None)
+                    .lookup_claude(&id, date)
                     .or_else(|| self.catalog_rates(&id, &["anthropic"]).map(ClaudePricing::from))?;
                 Some(Rates {
                     input: found.input_per_million,
@@ -119,7 +130,7 @@ impl Pricing {
             }
             "codex" | "openai" => {
                 let id = canonical_model_id(model);
-                let table = self.lookup_codex(&id, None).map(|found| Rates {
+                let table = self.lookup_codex(&id, date).map(|found| Rates {
                     input: found.input_per_million,
                     output: found.output_per_million,
                     cached_input: found.input_per_million * CACHE_READ_RATE_MULTIPLIER,
@@ -134,7 +145,9 @@ impl Pricing {
 
 impl From<ModelRates> for Rates {
     fn from(rates: ModelRates) -> Self {
-        Self { input: rates.input, output: rates.output, cached_input: rates.cache_read }
+        // An unlisted cache read arrives defaulted to a tenth of the input, which only some providers charge.
+        let cached_input = if rates.cache_read_explicit { rates.cache_read } else { rates.input };
+        Self { input: rates.input, output: rates.output, cached_input }
     }
 }
 
@@ -173,9 +186,14 @@ mod tests {
             cache_read_explicit: true,
             cache_write_explicit: false,
         };
-        let catalog = Catalog { entries: IndexMap::from([("openai/gpt-listed".to_owned(), listed)]) };
-        let published = Pricing::new(bundled.supplement, catalog, Catalog::default());
+        let unlisted = ModelRates { cache_read: 0.25, cache_read_explicit: false, ..listed };
+        let entries = [("openai/gpt-listed".to_owned(), listed), ("mistral/m".to_owned(), unlisted)];
+        let published = Pricing::new(bundled.supplement, Catalog { entries: entries.into() }, Catalog::default());
         assert_eq!(published.rates("openai", "gpt-listed").map(|rates| rates.cached_input), Some(1.25));
+        assert_eq!(published.rates("mistral", "m").map(|rates| rates.cached_input), Some(2.5));
+        let input = |rates: Option<Rates>| rates.map(|rates| rates.input);
+        assert_eq!(input(published.rates("codex", "gpt-5.6-sol")), Some(4.0));
+        assert_eq!(input(published.rates_on("codex", "gpt-5.6-sol", "2026-08-20")), Some(5.0));
 
         let files: IndexMap<String, String> =
             serde_json::from_str(include_str!("../tests/fixtures/synthetic-pack.json")).unwrap();

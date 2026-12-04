@@ -14,7 +14,13 @@ if let Some(rates) = pricing.rates("mistral", "mistral-medium-latest") {
 
 `rates(provider, model)` takes `claude`, `codex` (or `openai`), `gemini`, `mistral`, or any other
 provider as the catalogs prefix its keys (`xai`), and returns the input, output and cached-input
-price per million tokens. Only published prices are returned; an unlisted model is `None`.
+price per million tokens. An unlisted model is `None`. `rates_on(provider, model, date)` gives the
+price on a past day for the Claude and Codex models whose earlier prices the tables record.
+
+Prices outside the Claude and Codex tables are what the LiteLLM and models.dev catalogs list,
+which can differ from a provider's own page. Where they list no cached-input price, `cached_input`
+is the input price. Neither catalog lists a price change ahead of its day, so bundled prices are
+those of the release; refresh the pack to follow changes.
 
 ## Staying current
 

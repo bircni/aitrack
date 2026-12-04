@@ -6,3 +6,6 @@ keeps them at the same paths.
 
 4.x also read Cursor. Its cases are gone, and the `usage` and `display` outputs that carried a
 Cursor section were written again without it by the 5.0 code that matched the recordings.
+
+`pricing/costs-bundled.json` follows the tables: when a rate in `crates/pricing/tables` changes, the
+rows of that model and `updatedAt` are written again by the current code.
