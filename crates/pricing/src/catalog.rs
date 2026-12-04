@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::time::Clock;
+use crate::timestamp;
 
 /// One model's catalog rates, per million tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,7 +28,7 @@ pub struct Catalog {
 #[must_use]
 pub fn parse_compact_catalog(value: &Value) -> Option<Catalog> {
     let retrieved = value.get("retrievedAt")?.as_str()?;
-    Clock::system().parse_timestamp(retrieved)?;
+    timestamp::parse(retrieved)?;
     let models = value.get("models")?.as_object()?;
     if models.is_empty() {
         return None;

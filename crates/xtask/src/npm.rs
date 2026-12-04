@@ -294,7 +294,9 @@ case "$2" in */"{fail}"-*) exit 1 ;; esac
         let job = |name: &str| jobs.iter().find(|(n, _)| n == name).map_or("", |(_, b)| b.as_str());
         let credentialed: Vec<&str> =
             jobs.iter().filter(|(_, b)| b.contains("id-token: write")).map(|(n, _)| n.as_str()).collect();
-        assert_eq!(credentialed, ["publish"]);
+        assert_eq!(credentialed, ["publish", "crate"]);
+        assert!(!job("crate").contains("cargo package") && job("crate").contains("--no-verify"));
+        assert!(job("version").contains("cargo package --locked -p aitrack-pricing"));
         assert!(!job("publish").contains("validate"));
         assert!(job("publish").contains("needs: draft-release"));
         assert!(job("draft-release").contains("needs: [npm-tarballs, opentrack]"));

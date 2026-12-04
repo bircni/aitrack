@@ -4,12 +4,14 @@
 use std::path::Path;
 
 use aitrack_core::data::types::TokenCounts;
+use aitrack_core::pricing::catalog::Catalog;
 use aitrack_core::pricing::cost::{
     FallbackCollector, estimate_claude_cost_from_aggregate, estimate_claude_cost_from_stored_counts,
     estimate_codex_cost,
 };
 use aitrack_core::pricing::model_pricing::ModelPricing;
 use aitrack_core::pricing::store::PricingStore;
+use aitrack_core::pricing::supplement::bundled_supplement;
 use serde_json::Value;
 
 fn fixture(name: &str) -> String {
@@ -70,13 +72,19 @@ fn check(pricing: &ModelPricing, recorded: &str) {
 
 #[test]
 fn bundled_tables_price_every_model_as_4x_does() {
-    check(&PricingStore::bundled(), &fixture("costs-bundled.json"));
+    // 4.x bundled no catalogs.
+    let tables = ModelPricing::new(bundled_supplement(), Catalog::default(), Catalog::default());
+    check(&tables, &fixture("costs-bundled.json"));
 }
 
 #[test]
 fn a_newer_pack_merges_and_fills_gaps_from_catalogs_as_4x_does() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("pack.json"), fixture("synthetic-pack.json").trim_end()).unwrap();
+    std::fs::write(
+        dir.path().join("pack.json"),
+        include_str!("../../pricing/tests/fixtures/synthetic-pack.json").trim_end(),
+    )
+    .unwrap();
     let store = PricingStore::open(dir.path());
     check(&store.current(), &fixture("costs-pack.json"));
 }

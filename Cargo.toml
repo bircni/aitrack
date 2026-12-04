@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/opentrack", "crates/cli", "crates/core", "crates/xtask"]
+members = ["apps/opentrack", "crates/cli", "crates/core", "crates/pricing", "crates/xtask"]
 
 [workspace.package]
 version = "6.0.1"
@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 aitrack-core = { path = "crates/core" }
+aitrack-pricing = { path = "crates/pricing" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

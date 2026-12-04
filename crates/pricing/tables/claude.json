@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-09-29",
+  "updatedAt": "2026-12-04",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "comment": "USD per million tokens. Cache read is 0.10x input except Fable/Mythos 5.1 (0.025x) and Opus 5.5 (0.05x). Cache create is 1.25x input. A -fast row is the published fast mode rate, and -long-context the rate for a Haiku 5.5 prompt over 100k tokens: readers append them per message. Family fallback prices unknown future ids.",
+  "comment": "USD per million tokens. Cache read is 0.10x input except Fable/Mythos 5.1 (0.025x) and Opus 5.5 and Sonnet 5.5 (0.05x). Cache create is 1.25x input. A -fast row is the published fast mode rate, and -long-context the rate for a Haiku 5.5 prompt over 100k tokens: readers append them per message. Family fallback prices unknown future ids.",
   "models": {
     "claude-opus-5-5-fast": {
       "inputPerMillion": 8,
@@ -108,7 +108,7 @@
     "claude-sonnet-5-5": {
       "inputPerMillion": 2,
       "outputPerMillion": 10,
-      "cacheReadPerMillion": 0.2,
+      "cacheReadPerMillion": 0.1,
       "cacheCreatePerMillion": 2.5
     },
     "claude-sonnet-5": {

@@ -36,7 +36,8 @@ local logs                                  other machines
   without a schema bump. Working directories of work without a remote stay local, for `usage --dir`
   on this machine. See [Usage by project](cli.md#usage-by-project).
 - **Pricing** is applied while reading and again by `recompute-costs`. Stored costs are kept as
-  written until repriced.
+  written until repriced. The tables, the catalog snapshot and the rate lookup are the published
+  `aitrack-pricing` crate; the store that downloads and caches the pack stays in `aitrack-core`.
 - **`usage_data`** merges this machine's fresh logs over its synced file and the other machines'
   files. Reports are built from that one merged set, so the CLI and the desktop app show the same
   numbers.
@@ -54,7 +55,7 @@ under `readers/`: Claude Code and Codex are read from local logs and written to 
 Live limits (session and weekly windows) live in `quota/`, one module per provider.
 
 To add a provider: add its descriptor, implement the reader under `readers/`, its rate table under
-`pricing-tables/` and its pricing in `pricing/`, and cover the log format with a fixture-driven test.
+`crates/pricing/tables/` and its pricing in `pricing/`, and cover the log format with a fixture-driven test.
 
 ## opentrack
 

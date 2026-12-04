@@ -201,6 +201,7 @@ version = "6.0.1"
 dependencies = [
  "ab_glyph",
  "aes-gcm",
+ "aitrack-pricing",
  "base64",
  "gethostname",
  "getrandom 0.4.3",
@@ -220,6 +221,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tiny-skia",
  "ureq",
+]
+
+[[package]]
+name = "aitrack-pricing"
+version = "6.0.1"
+dependencies = [
+ "indexmap",
+ "jiff",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

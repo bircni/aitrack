@@ -1,4 +1,4 @@
-pub mod catalog;
+pub use aitrack_pricing::catalog;
 pub mod cost;
 pub mod model_pricing;
 pub mod rates;

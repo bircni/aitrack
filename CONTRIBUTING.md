@@ -32,15 +32,17 @@ crates/
   core/               aitrack-core: everything that is not the command line or the window
     src/
       readers/        Provider logs (Claude, Codex) into day maps
-      pricing/        Cost resolution, the pricing pack store, repricing
+      pricing/        Cost resolution, the pricing pack store, repricing, on aitrack-pricing
       data/           Machine files, reports, periods, rankings, projects
       store/          Machine files on disk, validation, encryption, migrations
       git/, sync.rs   The data repo: clone, pull, rebase, push
       quota/          Live limits per provider
       display/        Terminal table, TUI, CSV, PDF, and the PNG heatmap (feature `render`)
       js/             Number formatting, collation and JSON as JavaScript does, so files other 5.x versions read stay byte-compatible
-    pricing-tables/   claude.json, codex.json: editable first-party rates
     tests/fixtures/   Golden outputs recorded from 4.x (see its README)
+  pricing/            aitrack-pricing, published to crates.io: tables, catalogs and the rate lookup
+    tables/           claude.json, codex.json: editable first-party rates
+    snapshot/         litellm.json, models_dev.json: the catalogs as bundled
   cli/                The `aitrack` binary (clap)
   xtask/              `cargo xtask`: pricing pack, release, packaging and publishing
 apps/
@@ -85,13 +87,15 @@ and no provider or remote requests, from the DMG, the installer (Windows needs `
 ## Pricing updates
 
 The editable sources of first-party rates, also the offline baseline every build bundles, are
-`crates/core/pricing-tables/{claude,codex}.json`. No pricing pack ships with a release: CI
-builds `artifacts/pricing-pack/` and publishes it daily to the orphan `pricing` branch, adding a
+`crates/pricing/tables/{claude,codex}.json`. Next to them, `crates/pricing/snapshot/` holds the
+catalogs as last fetched, so models the tables lack price offline too. No pricing pack ships with a
+release: CI builds `artifacts/pricing-pack/` and publishes it daily to the orphan `pricing` branch, adding a
 commit when rates changed; installs refresh into `~/.config/aitrack/pricing/`.
 
 ```sh
 cargo xtask pricing-pack            # fetch catalogs → artifacts/pricing-pack/
 cargo xtask pricing-pack --write    # also patch Claude/Codex IO into the tables
+cargo xtask pricing-pack --snapshot # also refresh the bundled catalog snapshot
 cargo xtask pricing-check           # compare the tables with the catalogs
 ```
 
@@ -113,6 +117,11 @@ Configure `aitrack` and `@aitrack/cli-darwin-arm64`, `@aitrack/cli-linux-x64`,
 `@aitrack/cli-linux-arm64` and `@aitrack/cli-win32-x64` on npm with
 [GitHub Actions as a trusted publisher](https://docs.npmjs.com/trusted-publishers/) for this
 repository and `.github/workflows/publish.yml`. Do not add a long-lived `NPM_TOKEN` secret.
+
+`aitrack-pricing` is published with crates.io
+[trusted publishing](https://crates.io/docs/trusted-publishing), which only works for a crate that
+exists: publish the first version by hand with `cargo publish -p aitrack-pricing`, then add this
+repository and `publish.yml` as a trusted publisher in the crate's settings.
 
 opentrack's in-app updater only installs files signed with its release key. Add the private key
 (a minisign secret key file, base64-encoded, as `tauri signer generate` wrote it for 4.x) and its
@@ -162,13 +171,14 @@ builds and checks every file without releasing:
 - **Publish the release.** The draft goes public only now, so opentrack and
   `aitrack install-opentrack`, which read `latest.json` from the latest release, never find it half
   uploaded.
+- **crates.io.** `aitrack-pricing` is published at the tag's version, unless it is there already.
 - **Homebrew.** `Casks/opentrack.rb` gets the new version and DMG checksum.
 - **winget.** [komac](https://github.com/russellbanks/Komac), pinned by version and checksum,
   opens a pull request to `microsoft/winget-pkgs` for the new setup.exe from `bircni`'s fork, with
   the `WINGET_TOKEN` secret, a classic token with `public_repo` scope.
 
 A tag with a `-` is a prerelease: npm publishes it under `next`, the GitHub release never becomes
-latest, and the Homebrew and winget jobs are skipped. After a failure, re-run the failed jobs; the
+latest, and the crates.io, Homebrew and winget jobs are skipped. After a failure, re-run the failed jobs; the
 draft job replaces assets with the same names and `publish-npm` skips what already published.
 
 Windows builds are unsigned; macOS builds are ad hoc signed and not notarized.

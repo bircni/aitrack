@@ -28,7 +28,12 @@ fn root() -> PathBuf {
 }
 
 fn tables_dir() -> PathBuf {
-    root().join("crates/core/pricing-tables")
+    root().join("crates/pricing/tables")
+}
+
+/// The catalogs `aitrack-pricing` compiles in.
+fn snapshot_dir() -> PathBuf {
+    root().join("crates/pricing/snapshot")
 }
 
 /// Published by CI to the orphan `pricing` branch.
@@ -72,7 +77,7 @@ fn read_json(path: &Path) -> Result<Value> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn pricing_pack(write_tables: bool, offline: bool) -> Result<()> {
+fn pricing_pack(write_tables: bool, write_snapshot: bool, offline: bool) -> Result<()> {
     let pack = pack_dir();
     std::fs::create_dir_all(&pack).map_err(|e| format!("{}: {e}", pack.display()))?;
     let now = Timestamp::now();
@@ -114,6 +119,10 @@ fn pricing_pack(write_tables: bool, offline: bool) -> Result<()> {
     // Always stamped, so the branch sorts newer than the rates a release bundles.
     supplement["updatedAt"] = json!(iso_millis(now));
     let (litellm_body, models_dev_body, supplement_body) = (pretty(&litellm), pretty(&models_dev), pretty(&supplement));
+    if write_snapshot {
+        write(&snapshot_dir().join("litellm.json"), &litellm_body)?;
+        write(&snapshot_dir().join("models_dev.json"), &models_dev_body)?;
+    }
     write(&pack.join("litellm.json"), &litellm_body)?;
     write(&pack.join("models_dev.json"), &models_dev_body)?;
     write(&pack.join("supplement.json"), &supplement_body)?;
@@ -199,7 +208,9 @@ fn pricing_check() -> Result<bool> {
 const USAGE: &str = "Usage: cargo xtask <command>
   validate                             every check CI runs: fmt, clippy, nextest and cargo deny
   package <formats>                    this OS's installers under target/release/bundle, signed as released
-  pricing-pack [--write] [--offline]   rebuild the pricing pack (and tables with --write)
+  pricing-pack [--write] [--snapshot] [--offline]
+                                       rebuild the pricing pack (and the tables with --write, the bundled
+                                       catalog snapshot with --snapshot)
   pricing-check                        compare the tables with LiteLLM and models.dev
   version                              print the workspace version
   release [bump|version] [--dry-run]   bump, changelog, commit, tag and push from main
@@ -248,7 +259,7 @@ fn dispatch(args: &[String]) -> Option<Result<bool>> {
     Some(match (arg(0)?, arg(1), arg(2), arg(3)) {
         ("validate", ..) => validate().map(|()| true),
         ("package", Some(formats), None, _) => package(formats).map(|()| true),
-        ("pricing-pack", ..) => pricing_pack(has("--write"), has("--offline")).map(|()| true),
+        ("pricing-pack", ..) => pricing_pack(has("--write"), has("--snapshot"), has("--offline")).map(|()| true),
         ("pricing-check", ..) => pricing_check(),
         ("version", ..) => version().map(|v| print(&format!("{v}\n"))),
         ("release", ..) => release::release(&args[1..]).map(|()| true),
