@@ -575,7 +575,7 @@ pub fn zone_clock(clock: &Clock, timezone: &str, now: f64) -> Option<String> {
         return None;
     }
     let zone = TimeZone::get(timezone).ok()?;
-    let local = from_js_millis(now)?.to_zoned(zone);
+    let local = from_js_millis(now)?.to_zoned_datetime(zone);
     let hour = local.hour();
     let twelve = if hour % 12 == 0 { 12 } else { hour % 12 };
     Some(format!("{twelve:02}:{:02}\u{202f}{}", local.minute(), if hour < 12 { "AM" } else { "PM" }))

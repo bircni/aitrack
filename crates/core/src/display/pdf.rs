@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 
 use super::format::{fmt, fmt_usd_cost, unpriced_footnote};
 use crate::data::usage_report::UsageReport;
@@ -147,7 +147,7 @@ pub fn ascii_safe(text: &str) -> String {
 
 /// Local time, to match the local calendar dates in the window labels.
 #[must_use]
-pub fn local_timestamp(at: &Zoned) -> String {
+pub fn local_timestamp(at: &ZonedDateTime) -> String {
     format!("{} {:02}:{:02}:{:02}", at.date().strftime("%Y-%m-%d"), at.hour(), at.minute(), at.second())
 }
 
@@ -642,11 +642,11 @@ fn write_pdf(marks: &[Mark], page_height: f64, title: &str, created: Timestamp) 
 /// Stamped with `now` in the system timezone.
 #[must_use]
 pub fn render_receipt_pdf(report: &UsageReport, now: Timestamp) -> Vec<u8> {
-    render_receipt_pdf_at(report, &now.to_zoned(TimeZone::system()))
+    render_receipt_pdf_at(report, &now.to_zoned_datetime(TimeZone::system()))
 }
 
 #[must_use]
-pub fn render_receipt_pdf_at(report: &UsageReport, generated_at: &Zoned) -> Vec<u8> {
+pub fn render_receipt_pdf_at(report: &UsageReport, generated_at: &ZonedDateTime) -> Vec<u8> {
     let stamp = local_timestamp(generated_at);
     let mut probe = Layout::new(PROBE_HEIGHT);
     draw(&mut probe, report, &stamp);

@@ -54,7 +54,7 @@ const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /// "7:20 PM" today, "Sun 9:00 PM" within a week, "Oct 16" beyond, as Node's en-US formats them.
 pub fn format_when(at: f64, now: f64, zone: &TimeZone) -> String {
-    let local = |ms: f64| from_js_millis(ms).unwrap_or_default().to_zoned(zone.clone());
+    let local = |ms: f64| from_js_millis(ms).unwrap_or_default().to_zoned_datetime(zone.clone());
     let (date, today) = (local(at), local(now));
     let days = (date.date() - today.date()).get_days();
     let hour = date.hour();
