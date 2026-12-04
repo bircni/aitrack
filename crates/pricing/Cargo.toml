@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 keywords = ["llm", "pricing", "tokens", "claude", "mistral"]
-categories = ["api-bindings"]
+categories = ["finance"]
 include = ["src/**", "tables/*.json", "snapshot/*.json", "tests/**", "README.md"]
 publish = true
 
