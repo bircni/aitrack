@@ -31,3 +31,5 @@ let pricing = Pricing::from_pack(pack);
 
 A file that fails validation rejects the whole pack, so keep the previous `Pricing` then.
 `manifest.json` next to the files lists each one's SHA-256 if you want to check the download.
+
+Items hidden from the API docs serve aitrack itself and can change in any release.

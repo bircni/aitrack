@@ -17,8 +17,11 @@ pub struct Rates {
 /// First-party rates and their dated overrides, with the catalogs filling the gaps.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pricing {
+    #[doc(hidden)]
     pub supplement: Supplement,
+    #[doc(hidden)]
     pub primary: Catalog,
+    #[doc(hidden)]
     pub secondary: Catalog,
 }
 
@@ -28,6 +31,7 @@ fn pick_override<P: Copy>(overrides: &Overrides<P>, id: &str, usage_date: Option
 }
 
 impl Pricing {
+    #[doc(hidden)]
     #[must_use]
     pub const fn new(supplement: Supplement, primary: Catalog, secondary: Catalog) -> Self {
         Self { supplement, primary, secondary }
@@ -53,18 +57,21 @@ impl Pricing {
     }
 
     /// `id` as the Claude table keys it; `usage_date` (`YYYY-MM-DD`) picks a rate that has since changed.
+    #[doc(hidden)]
     #[must_use]
     pub fn lookup_claude(&self, id: &str, usage_date: Option<&str>) -> Option<ClaudePricing> {
         let claude = &self.supplement.claude;
         pick_override(&claude.overrides, id, usage_date).or_else(|| claude.models.get(id).copied())
     }
 
+    #[doc(hidden)]
     #[must_use]
     pub fn claude_family_fallback(&self, family: &str) -> Option<ClaudePricing> {
         self.supplement.claude.family_fallback.get(family).copied()
     }
 
     /// `id` as the Codex table keys it; `usage_date` (`YYYY-MM-DD`) picks a rate that has since changed.
+    #[doc(hidden)]
     #[must_use]
     pub fn lookup_codex(&self, id: &str, usage_date: Option<&str>) -> Option<CodexPricing> {
         let codex = &self.supplement.codex;
@@ -74,6 +81,7 @@ impl Pricing {
     }
 
     /// The catalogs' rates for a model one of `providers` (catalog key prefixes) sells.
+    #[doc(hidden)]
     #[must_use]
     pub fn catalog_rates(&self, id: &str, providers: &[&str]) -> Option<ModelRates> {
         find_catalog_rates(&self.primary, id, providers).or_else(|| find_catalog_rates(&self.secondary, id, providers))

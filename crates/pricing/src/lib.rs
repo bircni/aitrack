@@ -10,13 +10,21 @@
 //! let usd = (1200.0 * rates.input + 300.0 * rates.output) / 1_000_000.0;
 //! assert!(usd > 0.0);
 //! ```
+//!
+//! Items hidden from these docs serve aitrack itself and can change in any release.
 
+#[doc(hidden)]
 pub mod catalog;
+#[doc(hidden)]
 pub mod model_id;
 mod pack;
 mod pricing;
+#[doc(hidden)]
 pub mod supplement;
+#[doc(hidden)]
 pub mod timestamp;
 
-pub use pack::{PACK_FILES, PACK_URL, Pack, PackError, merge_supplement};
+#[doc(hidden)]
+pub use pack::merge_supplement;
+pub use pack::{PACK_FILES, PACK_URL, Pack, PackError};
 pub use pricing::{Pricing, Rates};

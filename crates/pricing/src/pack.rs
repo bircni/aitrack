@@ -37,8 +37,11 @@ impl std::error::Error for PackError {}
 /// One generation of published rates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pack {
+    #[doc(hidden)]
     pub supplement: Supplement,
+    #[doc(hidden)]
     pub litellm: Catalog,
+    #[doc(hidden)]
     pub models_dev: Catalog,
 }
 
