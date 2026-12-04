@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v6.0.2] - 2026-12-04
+
+
+
+### Build
+
+- **deps:** Update jiff to 1.1.0 (#181)
+
+### CI
+
+- Stop syncing the winget fork before the pull request (#175)
+- Bump the actions group across 1 directory with 2 updates (#176)
+
+### Features
+
+- **pricing:** Publish the pricing as the aitrack-pricing crate (#180)
+
 ## [v6.0.1] - 2026-11-26
 
 
