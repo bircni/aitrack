@@ -21,7 +21,7 @@ pub fn parse_timestamp(text: &str, local: &TimeZone) -> Option<Timestamp> {
     }
     let date = Date::new(year, month, 1).ok()?.checked_add(i64::from(day - 1).days()).ok()?;
     if parser.done() || matches!(parser.0, [b'Z']) {
-        return date.to_zoned(TimeZone::UTC).ok().map(|zoned| zoned.timestamp());
+        return date.to_zoned_datetime(TimeZone::UTC).ok().map(|zoned| zoned.timestamp());
     }
     parser.expect_any(b"T ")?;
     let hour = parser.digits(2)?;
@@ -65,7 +65,7 @@ pub fn parse_timestamp(text: &str, local: &TimeZone) -> Option<Timestamp> {
         return None;
     }
     // `to_zoned` resolves a skipped local time forward and a repeated one to the earlier offset, as JS does.
-    civil.to_zoned(zone).ok().map(|zoned| zoned.timestamp())
+    civil.to_zoned_datetime(zone).ok().map(|zoned| zoned.timestamp())
 }
 
 /// Without an offset, UTC: a pack means the same on every machine.

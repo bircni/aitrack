@@ -330,7 +330,7 @@ pub fn rolling_window(today: Day, n: u64) -> UsageWindow {
 /// `toLocaleDateString()` and `toLocaleTimeString()` for en-US: `4/5/2026 2:05:09 AM`.
 #[must_use]
 pub fn locale_now_label(now: Timestamp, zone: &TimeZone) -> String {
-    let local = now.to_zoned(zone.clone());
+    let local = now.to_zoned_datetime(zone.clone());
     let hour = local.hour();
     let twelve = if hour % 12 == 0 { 12 } else { hour % 12 };
     let meridiem = if hour < 12 { "AM" } else { "PM" };

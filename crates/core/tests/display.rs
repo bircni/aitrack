@@ -289,7 +289,8 @@ fn pdf_marks(pdf: &[u8]) -> (f64, Vec<Value>, Vec<f64>, String) {
 #[test]
 fn lays_out_the_receipt_as_4x_does() {
     let expected = expected();
-    let generated = "2026-03-10T12:34:56Z".parse::<jiff::Timestamp>().unwrap().to_zoned(jiff::tz::TimeZone::UTC);
+    let generated =
+        "2026-03-10T12:34:56Z".parse::<jiff::Timestamp>().unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC);
     for (i, theirs) in expected["reports"].as_array().unwrap().iter().enumerate() {
         let pdf = render_receipt_pdf_at(&report(theirs), &generated);
         if let Ok(dir) = std::env::var("AITRACK_GOLDEN_DIFF_DIR") {

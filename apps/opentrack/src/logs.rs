@@ -233,7 +233,7 @@ pub fn write_archive(data_dir: &Path, out: &Path) -> io::Result<usize> {
 }
 
 pub fn archive_name(clock: &Clock) -> String {
-    format!("opentrack-logs-{}.zip", clock.now().to_zoned(clock.zone().clone()).strftime("%Y-%m-%d-%H%M"))
+    format!("opentrack-logs-{}.zip", clock.now().to_zoned_datetime(clock.zone().clone()).strftime("%Y-%m-%d-%H%M"))
 }
 
 /// Asks where to save the archive and writes it there, reporting the outcome as a notification.

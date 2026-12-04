@@ -68,7 +68,7 @@ impl Clock {
 
     #[must_use]
     pub fn local_day(&self, instant: Timestamp) -> Day {
-        instant.to_zoned(self.zone.clone()).date().into()
+        instant.to_zoned_datetime(self.zone.clone()).date().into()
     }
 
     /// The local day of a log timestamp, or `None` when `new Date(text)` would be invalid.
@@ -108,7 +108,7 @@ pub fn calendar_date_in_zone(zone: &str, now: Timestamp) -> Option<Day> {
         return None;
     }
     let zone = TimeZone::get(zone).ok()?;
-    Some(now.to_zoned(zone).date().into())
+    Some(now.to_zoned_datetime(zone).date().into())
 }
 
 #[cfg(test)]
