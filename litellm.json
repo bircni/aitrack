@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-08T18:18:59.747Z",
+  "retrievedAt": "2026-12-10T22:36:27.576Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -635,6 +635,22 @@
       "o": 5,
       "cw": 1,
       "cr": 0.09999999999999999,
+      "cre": false,
+      "cwe": false
+    },
+    "gemini/gemini-transcribe-1": {
+      "i": 1.25,
+      "o": 7.5,
+      "cw": 1.25,
+      "cr": 0.12500000000000003,
+      "cre": false,
+      "cwe": false
+    },
+    "gemini/gemini-transcribe-live-1": {
+      "i": 2.5,
+      "o": 15,
+      "cw": 2.5,
+      "cr": 0.25000000000000006,
       "cre": false,
       "cwe": false
     },
