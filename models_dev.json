@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-10T22:36:27.576Z",
+  "retrievedAt": "2026-12-11T23:25:04.242Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -1094,6 +1094,12 @@
       "o": 10,
       "cw": 2.5,
       "cr": 0.1
+    },
+    "openai/gpt-6.3-astra": {
+      "i": 8,
+      "o": 40,
+      "cw": 10,
+      "cr": 0.4
     },
     "openai/gpt-daybreak-blue-latest": {
       "i": 5,
