@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-11T23:25:04.242Z",
+  "retrievedAt": "2026-12-12T22:06:47.726Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -901,35 +901,6 @@
       "cr": 0.075,
       "cwe": false
     },
-    "openai/gpt-5": {
-      "i": 1.25,
-      "o": 10,
-      "cw": 1.25,
-      "cr": 0.125,
-      "cwe": false
-    },
-    "openai/gpt-5-mini": {
-      "i": 0.25,
-      "o": 2,
-      "cw": 0.25,
-      "cr": 0.025,
-      "cwe": false
-    },
-    "openai/gpt-5-nano": {
-      "i": 0.05,
-      "o": 0.4,
-      "cw": 0.05,
-      "cr": 0.005,
-      "cwe": false
-    },
-    "openai/gpt-5-pro": {
-      "i": 15,
-      "o": 120,
-      "cw": 15,
-      "cr": 1.5,
-      "cre": false,
-      "cwe": false
-    },
     "openai/gpt-5.1": {
       "i": 1.25,
       "o": 10,
@@ -1046,6 +1017,12 @@
       "cw": 0.125,
       "cr": 0.01
     },
+    "openai/gpt-6-luna-healthcare": {
+      "i": 0.1,
+      "o": 0.5,
+      "cw": 0.125,
+      "cr": 0.01
+    },
     "openai/gpt-6-sol": {
       "i": 2,
       "o": 10,
@@ -1066,6 +1043,12 @@
       "cwe": false
     },
     "openai/gpt-6.1-terra": {
+      "i": 1,
+      "o": 5,
+      "cw": 1.25,
+      "cr": 0.05
+    },
+    "openai/gpt-6.1-terra-healthcare": {
       "i": 1,
       "o": 5,
       "cw": 1.25,
@@ -1101,6 +1084,12 @@
       "cw": 10,
       "cr": 0.4
     },
+    "openai/gpt-6.3-astra-healthcare": {
+      "i": 8,
+      "o": 40,
+      "cw": 10,
+      "cr": 0.4
+    },
     "openai/gpt-daybreak-blue-latest": {
       "i": 5,
       "o": 30,
@@ -1112,21 +1101,6 @@
       "o": 75,
       "cw": 15.625,
       "cr": 1.25
-    },
-    "openai/o3": {
-      "i": 2,
-      "o": 8,
-      "cw": 2,
-      "cr": 0.5,
-      "cwe": false
-    },
-    "openai/o3-pro": {
-      "i": 20,
-      "o": 80,
-      "cw": 20,
-      "cr": 2,
-      "cre": false,
-      "cwe": false
     },
     "openai/text-embedding-3-large": {
       "i": 0.13,
