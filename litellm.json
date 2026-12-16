@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-12T22:06:47.726Z",
+  "retrievedAt": "2026-12-16T02:18:17.659Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -495,6 +495,14 @@
       "cre": false,
       "cwe": false
     },
+    "gemini/gemini-decision-2": {
+      "i": 0.09999999999999999,
+      "o": 0,
+      "cw": 0.09999999999999999,
+      "cr": 0.01,
+      "cre": false,
+      "cwe": false
+    },
     "gemini/gemini-embedding-001": {
       "i": 0.15,
       "o": 0,
@@ -727,6 +735,14 @@
       "cwe": false
     },
     "gemini/lyria-3.5-pro-preview": {
+      "i": 0,
+      "o": 0,
+      "cw": 0,
+      "cr": 0,
+      "cre": false,
+      "cwe": false
+    },
+    "gemini/lyria-4": {
       "i": 0,
       "o": 0,
       "cw": 0,
@@ -1403,6 +1419,12 @@
       "cw": 0.125,
       "cr": 0.01
     },
+    "gpt-6-luna-healthcare": {
+      "i": 0.09999999999999999,
+      "o": 0.5,
+      "cw": 0.125,
+      "cr": 0.01
+    },
     "gpt-6-rosalind": {
       "i": 10,
       "o": 50,
@@ -1429,6 +1451,12 @@
       "cwe": false
     },
     "gpt-6.1-terra": {
+      "i": 1,
+      "o": 5,
+      "cw": 1.25,
+      "cr": 0.049999999999999996
+    },
+    "gpt-6.1-terra-healthcare": {
       "i": 1,
       "o": 5,
       "cw": 1.25,
@@ -1465,6 +1493,12 @@
       "cr": 0.09999999999999999
     },
     "gpt-6.3-astra": {
+      "i": 8,
+      "o": 40,
+      "cw": 10,
+      "cr": 0.39999999999999997
+    },
+    "gpt-6.3-astra-healthcare": {
       "i": 8,
       "o": 40,
       "cw": 10,

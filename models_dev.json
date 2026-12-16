@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-12T22:06:47.726Z",
+  "retrievedAt": "2026-12-16T02:18:17.659Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -826,16 +826,14 @@
       "i": 0.1,
       "o": 0.3,
       "cw": 0.1,
-      "cr": 0.010000000000000002,
-      "cre": false,
+      "cr": 0.01,
       "cwe": false
     },
     "mistral/voxtral-small-latest": {
       "i": 0.1,
       "o": 0.3,
       "cw": 0.1,
-      "cr": 0.010000000000000002,
-      "cre": false,
+      "cr": 0.01,
       "cwe": false
     },
     "mistral/zai-glm-5-3": {
