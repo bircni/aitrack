@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-16T02:18:17.659Z",
+  "retrievedAt": "2026-12-17T12:58:42.898Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -573,12 +573,26 @@
       "cre": false,
       "cwe": false
     },
+    "gemini/gemini-live-1": {
+      "i": 0.75,
+      "o": 4.5,
+      "cw": 0.75,
+      "cr": 0.0375,
+      "cwe": false
+    },
     "gemini/gemini-live-2.5-flash-preview-native-audio-09-2025": {
       "i": 0.5,
       "o": 2,
       "cw": 0.5,
       "cr": 0.049999999999999996,
       "cre": false,
+      "cwe": false
+    },
+    "gemini/gemini-live-duplex-1": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.075,
       "cwe": false
     },
     "gemini/gemini-nano-banana-2.1": {
