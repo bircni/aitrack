@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-17T12:58:42.898Z",
+  "retrievedAt": "2026-12-18T12:40:46.447Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -766,6 +766,20 @@
       "cr": 0.015,
       "cwe": false
     },
+    "mistral/mistral-5-flash": {
+      "i": 0.21,
+      "o": 0.6,
+      "cw": 0.21,
+      "cr": 0.025,
+      "cwe": false
+    },
+    "mistral/mistral-5-nano": {
+      "i": 0.105,
+      "o": 0.3,
+      "cw": 0.105,
+      "cr": 0.0125,
+      "cwe": false
+    },
     "mistral/mistral-embed": {
       "i": 0.1,
       "o": 0,
@@ -854,7 +868,7 @@
       "i": 1.4,
       "o": 4.4,
       "cw": 1.4,
-      "cr": 0.14,
+      "cr": 0.18,
       "cwe": false
     },
     "openai/gpt-4.1": {

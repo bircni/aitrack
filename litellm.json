@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-17T12:58:42.898Z",
+  "retrievedAt": "2026-12-18T12:40:46.447Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -1816,6 +1816,34 @@
       "o": 0.15,
       "cw": 0.15,
       "cr": 0.015,
+      "cwe": false
+    },
+    "mistral/mistral-5-0-flash": {
+      "i": 0.21,
+      "o": 0.6,
+      "cw": 0.21,
+      "cr": 0.024999999999999998,
+      "cwe": false
+    },
+    "mistral/mistral-5-0-nano": {
+      "i": 0.105,
+      "o": 0.3,
+      "cw": 0.105,
+      "cr": 0.012499999999999999,
+      "cwe": false
+    },
+    "mistral/mistral-5-flash": {
+      "i": 0.21,
+      "o": 0.6,
+      "cw": 0.21,
+      "cr": 0.024999999999999998,
+      "cwe": false
+    },
+    "mistral/mistral-5-nano": {
+      "i": 0.105,
+      "o": 0.3,
+      "cw": 0.105,
+      "cr": 0.012499999999999999,
       "cwe": false
     },
     "mistral/mistral-code-agent-latest": {
