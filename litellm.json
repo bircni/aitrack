@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-18T12:40:46.447Z",
+  "retrievedAt": "2026-12-19T11:59:53.432Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -465,6 +465,13 @@
       "cr": 0.19999999999999998,
       "cwe": false
     },
+    "gemini/gemini-4-helium-eap": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.075,
+      "cwe": false
+    },
     "gemini/gemini-4-hydrogen": {
       "i": 1.5,
       "o": 7.5,
@@ -571,6 +578,13 @@
       "cw": 0.35,
       "cr": 0.035,
       "cre": false,
+      "cwe": false
+    },
+    "gemini/gemini-helium": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.075,
       "cwe": false
     },
     "gemini/gemini-live-1": {

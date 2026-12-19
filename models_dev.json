@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-18T12:40:46.447Z",
+  "retrievedAt": "2026-12-19T11:59:53.432Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -127,12 +127,6 @@
       "cw": 0.125,
       "cr": 0.01
     },
-    "google-vertex/claude-opus-4-1@20250805": {
-      "i": 15,
-      "o": 75,
-      "cw": 18.75,
-      "cr": 1.5
-    },
     "google-vertex/claude-opus-4-5@20251101": {
       "i": 5,
       "o": 25,
@@ -157,12 +151,6 @@
       "cw": 6.25,
       "cr": 0.5
     },
-    "google-vertex/claude-opus-4@20250514": {
-      "i": 15,
-      "o": 75,
-      "cw": 18.75,
-      "cr": 1.5
-    },
     "google-vertex/claude-opus-5-5@default": {
       "i": 4,
       "o": 20,
@@ -176,12 +164,6 @@
       "cr": 0.5
     },
     "google-vertex/claude-sonnet-4-6@default": {
-      "i": 3,
-      "o": 15,
-      "cw": 3.75,
-      "cr": 0.3
-    },
-    "google-vertex/claude-sonnet-4@20250514": {
       "i": 3,
       "o": 15,
       "cw": 3.75,
@@ -687,6 +669,13 @@
       "o": 2.5,
       "cw": 0.3,
       "cr": 0.03,
+      "cwe": false
+    },
+    "google/gemini-helium": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.075,
       "cwe": false
     },
     "google/gemini-pro-latest": {
