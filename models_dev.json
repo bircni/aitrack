@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-19T11:59:53.432Z",
+  "retrievedAt": "2026-12-20T12:10:07.135Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -291,24 +291,24 @@
       "cwe": false
     },
     "google-vertex/gemini-3.6-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google-vertex/gemini-3.7-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google-vertex/gemini-3.8-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google-vertex/gemini-4-argon": {
@@ -488,10 +488,10 @@
       "cwe": false
     },
     "google/gemini-2.5-pro": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google/gemini-2.5-pro-preview-tts": {
@@ -593,24 +593,24 @@
       "cwe": false
     },
     "google/gemini-3.6-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google/gemini-3.7-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google/gemini-3.8-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google/gemini-4-argon": {
@@ -658,10 +658,10 @@
       "cwe": false
     },
     "google/gemini-flash-latest": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "google/gemini-flash-lite-latest": {
