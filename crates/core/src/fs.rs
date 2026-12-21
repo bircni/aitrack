@@ -7,6 +7,19 @@ use std::path::Path;
 ///
 /// When the temporary file cannot be written or renamed into place.
 pub fn write_file_atomic(path: &Path, contents: impl AsRef<[u8]>, mode: Option<u32>) -> io::Result<()> {
+    write_atomic_with(path, mode, |file| io::Write::write_all(file, contents.as_ref()))
+}
+
+/// [`write_file_atomic`] for contents too large to hold in memory at once.
+///
+/// # Errors
+///
+/// When `write` fails, or the temporary file cannot be created or renamed into place.
+pub fn write_atomic_with(
+    path: &Path,
+    mode: Option<u32>,
+    write: impl FnOnce(&mut std::fs::File) -> io::Result<()>,
+) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(format!(".{}.tmp", std::process::id()));
     let temporary = Path::new(&temporary);
@@ -22,7 +35,7 @@ pub fn write_file_atomic(path: &Path, contents: impl AsRef<[u8]>, mode: Option<u
         }
         #[cfg(not(unix))]
         let _ = mode;
-        io::Write::write_all(&mut options.open(temporary)?, contents.as_ref())?;
+        write(&mut options.open(temporary)?)?;
         std::fs::rename(temporary, path)
     })();
     if result.is_err() {

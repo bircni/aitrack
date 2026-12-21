@@ -197,6 +197,25 @@ mod pipeline {
         std::fs::write(&other, format!("{text}\n")).unwrap();
         assert_eq!(read(&core(home.path(), logs.path(), &[])), want, "one file rescanned");
 
+        // Only a change to a file no longer written to rewrites the cache, copying the other files' messages over.
+        let cache_file = cached.iter().find(|n| n.starts_with("claude-") && !n.contains("merged")).unwrap();
+        let cache_file = cache_dir.join(cache_file);
+        let before = std::fs::read(&cache_file).unwrap();
+        let touch = |seconds| {
+            let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            std::fs::File::options().append(true).open(&other).unwrap().set_modified(old).unwrap();
+        };
+        touch(1_000_000_000);
+        assert_eq!(read(&core(home.path(), logs.path(), &[])), want, "cache rewritten");
+        assert_ne!(std::fs::read(&cache_file).unwrap(), before);
+        touch(1_000_000_001);
+        assert_eq!(read(&core(home.path(), logs.path(), &[])), want, "from the rewritten cache");
+        for damaged in [&before[..before.len() / 2], b"", b"99999999999999999999"] {
+            std::fs::write(&cache_file, damaged).unwrap();
+            touch(1_000_000_002 + damaged.len() as u64);
+            assert_eq!(read(&core(home.path(), logs.path(), &[])), want, "damaged cache");
+        }
+
         let uncached = tempfile::tempdir().unwrap();
         assert_eq!(read(&core(uncached.path(), logs.path(), &[("AITRACK_NO_CACHE", "1")])), want, "no cache");
         assert!(!uncached.path().join(".config").exists());
