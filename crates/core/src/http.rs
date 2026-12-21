@@ -7,17 +7,11 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub timeout: Duration,
-    /// Sent as a POST when present.
-    pub body: Option<Vec<u8>>,
 }
 
 impl Request {
     pub fn get(url: impl Into<String>, timeout: Duration) -> Self {
-        Self { url: url.into(), headers: Vec::new(), timeout, body: None }
-    }
-
-    pub fn post(url: impl Into<String>, timeout: Duration, body: Vec<u8>) -> Self {
-        Self { body: Some(body), ..Self::get(url, timeout) }
+        Self { url: url.into(), headers: Vec::new(), timeout }
     }
 
     #[must_use]
@@ -83,18 +77,13 @@ impl Default for UreqClient {
 impl HttpClient for UreqClient {
     fn send(&self, request: &Request) -> Result<Response, HttpError> {
         let to_error = |error: ureq::Error| HttpError(error.to_string());
-        let mut builder = if request.body.is_some() {
-            ureq::http::Request::post(&request.url)
-        } else {
-            ureq::http::Request::get(&request.url)
-        };
+        let mut builder = ureq::http::Request::get(&request.url);
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
         }
-        let mut response = match &request.body {
-            Some(body) => run(&self.agent, builder.body(body.clone()), request.timeout),
-            None => run(&self.agent, builder.body(()), request.timeout),
-        }?;
+        let http_request = builder.body(()).map_err(|e| HttpError(e.to_string()))?;
+        let http_request = self.agent.configure_request(http_request).timeout_global(Some(request.timeout)).build();
+        let mut response = self.agent.run(http_request).map_err(to_error)?;
         let headers = response
             .headers()
             .iter()
@@ -104,14 +93,4 @@ impl HttpClient for UreqClient {
         let body = response.body_mut().with_config().limit(256 * 1024 * 1024).read_to_vec().map_err(to_error)?;
         Ok(Response { status, headers, body })
     }
-}
-
-fn run<B: ureq::AsSendBody>(
-    agent: &ureq::Agent,
-    request: Result<ureq::http::Request<B>, ureq::http::Error>,
-    timeout: Duration,
-) -> Result<ureq::http::Response<ureq::Body>, HttpError> {
-    let request = request.map_err(|e| HttpError(e.to_string()))?;
-    let request = agent.configure_request(request).timeout_global(Some(timeout)).build();
-    agent.run(request).map_err(|e| HttpError(e.to_string()))
 }

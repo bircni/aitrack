@@ -124,7 +124,7 @@ pub fn parse_retry_after(value: Option<&str>, now_ms: i64) -> Option<u64> {
 }
 
 /// A GET or POST resolving to a JSON object, or a typed failure. 401/403 mean the saved token is no longer
-/// accepted; aitrack refreshes only a Claude login and only when asked, so the fix is to reopen the provider's tool.
+/// accepted; aitrack does not refresh tokens itself, so the fix is to reopen the provider's own tool.
 ///
 /// # Errors
 ///
@@ -241,25 +241,18 @@ pub const fn clamp_percent(value: f64) -> f64 {
     value.clamp(0.0, 100.0)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QuotaOptions {
+    /// Have Claude Code renew its login when it has expired.
+    pub renew_claude_login: bool,
+}
+
 /// Never fails as a whole, so one signed-out provider does not take the others down.
 ///
 /// # Errors
 ///
 /// When the provider has no quota or its fetch fails.
-pub fn fetch_quota(core: &Core, provider: &str) -> QuotaResult {
-    fetch_quota_with(core, provider, QuotaOptions::default())
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct QuotaOptions {
-    /// Trade an expired Claude Code login's refresh token for a new one and save it where Claude Code reads it.
-    pub renew_claude_login: bool,
-}
-
-/// # Errors
-///
-/// When the provider has no quota or its fetch fails.
-pub fn fetch_quota_with(core: &Core, provider: &str, options: QuotaOptions) -> QuotaResult {
+pub fn fetch_quota(core: &Core, provider: &str, options: QuotaOptions) -> QuotaResult {
     let now = core.clock.now();
     match provider {
         "claude_code" => claude::fetch_claude_quota(core, now, options.renew_claude_login),

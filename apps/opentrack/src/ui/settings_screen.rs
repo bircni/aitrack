@@ -335,7 +335,7 @@ fn general(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
         switch_line(ui, frame, settings, ("Start at login", None, login_error), settings.launch_at_login, |s, v| {
             s.launch_at_login = v;
         });
-        let hint = Some("Renews an expired Claude Code login and saves it for Claude Code");
+        let hint = Some("Runs Claude Code in the background when its login has expired");
         switch_line(ui, frame, settings, ("Renew Claude login", hint, None), settings.renew_claude_login, |s, v| {
             s.renew_claude_login = v;
         });

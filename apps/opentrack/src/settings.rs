@@ -64,7 +64,7 @@ pub struct Settings {
     /// Share the settings that mean the same on every machine through the aitrack data repo.
     #[serde(rename = "syncSettings", default, skip_serializing_if = "std::ops::Not::not")]
     pub sync: bool,
-    /// Renew an expired Claude Code login and save it back where Claude Code keeps it: its file or the macOS Keychain.
+    /// Run Claude Code to renew its login when it has expired.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub renew_claude_login: bool,
     /// When the shared settings last changed here or were taken from the repo, where the newest wins.
