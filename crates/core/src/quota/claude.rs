@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -23,6 +24,11 @@ const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(30);
 const KEYCHAIN_ITEM_NOT_FOUND: i32 = 44;
 /// Every automatic retry of a blocked read puts the access prompt back on screen; a click still retries at once.
 const KEYCHAIN_BLOCKED_RETRY_SECONDS: u64 = 6 * 60 * 60;
+/// Killing Claude Code between trading the refresh token and saving the new one would sign the user out, so this is
+/// far longer than a renewal takes.
+const RENEW_TIMEOUT: Duration = Duration::from_secs(120);
+/// Each attempt starts Claude Code, so a login it cannot renew is not tried every minute; a click still is.
+const RENEW_RETRY_SECONDS: u64 = 5 * 60;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClaudeCredentials {
@@ -227,12 +233,70 @@ pub fn map_claude_usage(
     }
 }
 
+/// Where Claude Code installs itself. An app started from the desktop often lacks these folders in its `PATH`.
+fn claude_programs(home: &Path) -> Vec<PathBuf> {
+    let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    let mut programs = vec![PathBuf::from("claude"), home.join(".local").join("bin").join(name)];
+    if cfg!(windows) {
+        programs.push("claude.cmd".into());
+    } else {
+        programs.extend(["/opt/homebrew/bin/claude".into(), "/usr/local/bin/claude".into()]);
+    }
+    programs
+}
+
+/// Has Claude Code renew its own login: `auth status` does when it has expired, under its own lock, and sends no
+/// prompt. Whether it worked shows only in the login it saved.
+fn run_claude_code(programs: &[PathBuf], home: &Path) -> Result<(), String> {
+    for program in programs {
+        let program = program.to_string_lossy();
+        match crate::process::run(&program, &["auth", "status"], &[], Some(home), Some(RENEW_TIMEOUT)) {
+            Ok(_) => return Ok(()),
+            Err(RunError::Timeout) => return Err("Claude Code did not answer".into()),
+            Err(RunError::Spawn(_)) => {}
+        }
+    }
+    Err("the claude command was not found".into())
+}
+
+fn is_expired(credentials: &ClaudeCredentials, now_ms: i64) -> bool {
+    assert_not_expired(credentials.expires_at, now_ms, "").is_err()
+}
+
+/// The saved login, read again after `renew` when it has expired.
+fn current_login(
+    read: impl Fn() -> Result<Option<ClaudeCredentials>, QuotaError>,
+    now_ms: i64,
+    renew: Option<&dyn Fn() -> Result<(), String>>,
+) -> Result<Option<ClaudeCredentials>, QuotaError> {
+    let login = read()?;
+    let Some(renew) = renew.filter(|_| login.as_ref().is_some_and(|login| is_expired(login, now_ms))) else {
+        return Ok(login);
+    };
+    let failed = |reason: &str| QuotaError {
+        retry_after_seconds: Some(RENEW_RETRY_SECONDS),
+        ..QuotaError::new(
+            QuotaErrorKind::Expired,
+            format!("Claude Code login expired and could not be renewed: {reason}. Open Claude Code to refresh it."),
+        )
+    };
+    renew().map_err(|reason| failed(&reason))?;
+    let login = read()?;
+    if login.as_ref().is_some_and(|login| is_expired(login, now_ms)) {
+        return Err(failed("Claude Code left it expired"));
+    }
+    Ok(login)
+}
+
 /// # Errors
 ///
 /// When there is no usable login or the request fails.
-pub fn fetch_claude_quota(core: &Core, now: Timestamp) -> QuotaResult {
+pub fn fetch_claude_quota(core: &Core, now: Timestamp, renew: bool) -> QuotaResult {
     let now_ms = now.as_millisecond();
-    let credentials = read_claude_credentials(&core.env, now_ms, read_keychain)?.ok_or_else(|| {
+    let home = core.env.home();
+    let run_claude = || run_claude_code(&claude_programs(home), home);
+    let read = || read_claude_credentials(&core.env, now_ms, read_keychain);
+    let credentials = current_login(read, now_ms, renew.then_some(&run_claude))?.ok_or_else(|| {
         QuotaError::new(QuotaErrorKind::NoCredentials, "No Claude Code login found. Run `claude` and sign in.")
     })?;
     if credentials.scopes.as_ref().is_some_and(|scopes| !scopes.iter().any(|s| s == "user:profile")) {
@@ -281,5 +345,39 @@ mod tests {
             assert_eq!(error.kind, QuotaErrorKind::NoCredentials);
             assert_eq!(error.retry_after_seconds, Some(KEYCHAIN_BLOCKED_RETRY_SECONDS));
         }
+    }
+
+    #[test]
+    fn an_expired_login_is_read_again_after_claude_code_ran() {
+        let login = |expires_at: f64| ClaudeCredentials { expires_at: Some(expires_at), ..Default::default() };
+        let saved = std::cell::Cell::new(3_000.0);
+        let read = || Ok(Some(login(saved.get())));
+        let unneeded = || unreachable!("a valid login needs no renewal");
+        assert_eq!(current_login(read, 2_000, Some(&unneeded)), Ok(Some(login(3_000.0))));
+
+        saved.set(1_000.0);
+        assert_eq!(current_login(read, 2_000, None), Ok(Some(login(1_000.0))));
+        for failing in [Ok(()), Err("not found".to_owned())] {
+            let error = current_login(read, 2_000, Some(&|| failing.clone())).unwrap_err();
+            assert_eq!((error.kind, error.retry_after_seconds), (QuotaErrorKind::Expired, Some(RENEW_RETRY_SECONDS)));
+        }
+        let renew = || {
+            saved.set(4_000.0);
+            Ok(())
+        };
+        assert_eq!(current_login(read, 2_000, Some(&renew)), Ok(Some(login(4_000.0))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_code_is_found_outside_the_path() {
+        let home = tempfile::tempdir().unwrap();
+        let (missing, claude) = (home.path().join("missing"), home.path().join("claude"));
+        run_claude_code(std::slice::from_ref(&missing), home.path()).unwrap_err();
+        // The shell runs `auth` as a script; executing a script just written can fail with "text file busy".
+        std::os::unix::fs::symlink("/bin/sh", &claude).unwrap();
+        std::fs::write(home.path().join("auth"), r#": > "ran-$1""#).unwrap();
+        run_claude_code(&[missing, claude], home.path()).unwrap();
+        assert!(home.path().join("ran-status").exists(), "ran `auth status` at home");
     }
 }
