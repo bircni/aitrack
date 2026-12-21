@@ -8,7 +8,7 @@ use super::claude_scan::scan_claude_file;
 use super::codex_scan::scan_codex_file;
 use super::jsonl::CHUNK_BYTES;
 use super::paths::{claude_home_dirs, codex_home_dirs, list_unique_source_files, resolve_source_roots};
-use super::pool::scan_all;
+use super::pool::map_all;
 use super::project::ProjectResolver;
 use super::provider::{
     CachedParse, Pricing, finish_claude_scan, finish_codex_scan, merge_claude_parsed, merge_codex_parsed,
@@ -95,26 +95,30 @@ fn read_days(
     }
     let mut cache = ParseCache::open(&context, kind.name());
     let mut parsed: Vec<Option<CachedParse>> = files.iter().zip(&stamps).map(|(f, s)| cache.take(f, *s)).collect();
-    let missed: Vec<PathBuf> = files.iter().zip(&parsed).filter(|(_, p)| p.is_none()).map(|(f, _)| f.clone()).collect();
+    let missed: Vec<&PathBuf> = files.iter().zip(&parsed).filter(|(_, p)| p.is_none()).map(|(f, _)| f).collect();
     let was_cached: Vec<bool> = parsed.iter().map(Option::is_some).collect();
     let missed_bytes =
         stamps.iter().zip(&was_cached).filter(|(_, c)| !**c).filter_map(|(s, _)| *s).map(|s| s.size).sum();
     let clock = &core.clock;
+    let is_caching = cache.is_enabled();
     let scans: Vec<io::Result<CachedParse>> = match kind {
         Kind::Claude => {
-            let scanned = scan_all(&missed, missed_bytes, |f| scan_claude_file(f, clock, CHUNK_BYTES));
+            let scanned = map_all(missed, missed_bytes, |f| scan_claude_file(f, clock, CHUNK_BYTES));
             let cwds = scanned.iter().flatten().flatten().filter_map(|m| m.cwd.as_deref());
             resolver.prefetch(&unique(cwds));
-            scanned.into_iter().map(|scan| scan.map(|scanned| finish_claude_scan(scanned, pricing, resolver))).collect()
+            map_all(scanned, missed_bytes, |scan| {
+                let parse = finish_claude_scan(scan?, pricing, resolver);
+                Ok(if is_caching { parse.encoded() } else { parse })
+            })
         }
         Kind::Codex => {
-            let scanned = scan_all(&missed, missed_bytes, |f| scan_codex_file(f, clock, CHUNK_BYTES));
+            let scanned = map_all(missed, missed_bytes, |f| scan_codex_file(f, clock, CHUNK_BYTES));
             let unknown = scanned
                 .iter()
                 .flatten()
                 .filter(|s| s.repository_url.as_deref().and_then(normalize_remote_url).is_none());
             resolver.prefetch(&unique(unknown.filter_map(|s| s.cwd.as_deref())));
-            scanned.into_iter().map(|scan| scan.map(|scan| finish_codex_scan(&scan, pricing, resolver))).collect()
+            map_all(scanned, missed_bytes, |scan| Ok(finish_codex_scan(&scan?, pricing, resolver)))
         }
     };
     for (slot, parse) in parsed.iter_mut().filter(|slot| slot.is_none()).zip(scans) {

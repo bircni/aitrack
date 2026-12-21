@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::cache::{StoredMessages, decode_messages, encode_messages};
 use super::claude_scan::ScannedClaudeMessage;
 use super::codex_scan::CodexScan;
 use super::project::{ProjectResolver, attribute_cwd};
@@ -58,14 +59,28 @@ pub struct CachedParse {
 #[derive(Clone, Debug)]
 pub enum Messages {
     Decoded(Vec<CachedMessage>),
-    Stored(super::cache::StoredMessages),
+    /// As the cache stores them.
+    Encoded(Vec<u8>),
+    Stored(StoredMessages),
 }
 
 impl CachedParse {
+    /// With its messages ready for the cache, which is also the smaller way to hold them.
+    #[must_use]
+    pub fn encoded(mut self) -> Self {
+        if let Some(Messages::Decoded(messages)) = &self.messages
+            && let Some(encoded) = encode_messages(messages, &self.keys)
+        {
+            self.messages = Some(Messages::Encoded(encoded));
+        }
+        self
+    }
+
     /// The messages, or `None` when there are none or a cached blob is corrupt: the days then count whole.
     pub fn messages(&self) -> Option<std::borrow::Cow<'_, [CachedMessage]>> {
         match self.messages.as_ref()? {
             Messages::Decoded(messages) => Some(std::borrow::Cow::Borrowed(messages)),
+            Messages::Encoded(encoded) => decode_messages(encoded, &self.keys).map(std::borrow::Cow::Owned),
             Messages::Stored(stored) => stored.decode(&self.keys).map(std::borrow::Cow::Owned),
         }
     }

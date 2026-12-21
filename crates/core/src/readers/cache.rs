@@ -3,6 +3,7 @@
 //! Files are keyed by format, version and pricing, so another version's caches sit beside these
 //! untouched and each side keeps the newest file of the other.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
@@ -65,7 +66,7 @@ impl CacheContext {
 /// keys with an earlier one needs its messages, so a run reads the index and few of the lines.
 #[derive(Serialize, Deserialize)]
 struct CacheIndex<'a> {
-    timezone: std::borrow::Cow<'a, str>,
+    timezone: Cow<'a, str>,
     entries: Vec<CacheEntry>,
 }
 
@@ -128,7 +129,7 @@ struct EncodedMessage {
 }
 
 /// `None` when the messages cannot be encoded; the file is then left uncached and parsed again next run.
-fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Vec<u8>> {
+pub(super) fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Vec<u8>> {
     let mut strings: Vec<String> = Vec::new();
     let mut indexes: HashMap<String, u32> = HashMap::new();
     let mut intern = |value: &str| -> Option<u32> {
@@ -167,7 +168,7 @@ fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Vec<u8
     serde_json::to_vec(&EncodedMessages { strings, rows }).ok()
 }
 
-fn decode_messages(encoded: &[u8], keys: &[String]) -> Option<Vec<CachedMessage>> {
+pub(super) fn decode_messages(encoded: &[u8], keys: &[String]) -> Option<Vec<CachedMessage>> {
     let encoded: EncodedMessages = serde_json::from_slice(encoded).ok()?;
     let text = |i: u32| encoded.strings.get(i as usize).cloned();
     let dates: Vec<Option<Day>> = encoded.strings.iter().map(|s| Day::parse(s)).collect(); // A few per file.
@@ -229,6 +230,11 @@ impl ParseCache {
         }
     }
 
+    #[must_use]
+    pub const fn is_enabled(&self) -> bool {
+        self.path.is_some()
+    }
+
     /// The cached parse for `file`, or `None` when absent or stale. Moved out, so each file can be asked for once.
     pub fn take(&mut self, file: &Path, stamp: Option<FileStamp>) -> Option<CachedParse> {
         let key = file.to_string_lossy();
@@ -271,11 +277,9 @@ fn write_cache(file: &mut File, timezone: &str, sources: &[Source<'_>]) -> io::R
         let Some(stamp) = source.stamp else { continue };
         let CachedParse { days, keys, messages } = source.parse;
         let encoded = match messages {
-            Some(Messages::Decoded(messages)) => {
-                let Some(encoded) = encode_messages(messages, keys) else { continue };
-                Some(encoded)
-            }
-            Some(Messages::Stored(stored)) => Some(stored.read()?),
+            Some(Messages::Decoded(_)) => continue, // Too large to encode.
+            Some(Messages::Encoded(encoded)) => Some(Cow::Borrowed(encoded.as_slice())),
+            Some(Messages::Stored(stored)) => Some(Cow::Owned(stored.read()?)),
             None => None,
         };
         let messages = encoded.as_ref().map(|encoded| Span { offset, bytes: encoded.len() });
