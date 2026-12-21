@@ -3,24 +3,25 @@
 //! Files are keyed by format, version and pricing, so another version's caches sit beside these
 //! untouched and each side keeps the newest file of the other.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 
 use super::provider::{CachedMessage, CachedParse, Messages};
 use crate::data::day_map::Attribution;
 use crate::data::types::{DayEntry, DayMap, TokenCounts};
 use crate::day::Day;
-use crate::fs::write_file_atomic;
+use crate::fs::{write_atomic_with, write_file_atomic};
 use crate::hex;
 
 /// Bump when the cached shape or baked-in cost changes; old caches are rebuilt, not migrated.
-const CACHE_FORMAT: u32 = 8;
+const CACHE_FORMAT: u32 = 9;
 /// A transcript written this recently is likely to be appended to again.
 const ACTIVE_FILE: Duration = Duration::from_mins(10);
 
@@ -60,20 +61,53 @@ impl CacheContext {
     }
 }
 
+/// A cache file is every entry's encoded messages, a line each, then this index and its length. Only a file sharing
+/// keys with an earlier one needs its messages, so a run reads the index and few of the lines.
 #[derive(Serialize, Deserialize)]
-struct CacheFile {
-    timezone: String,
-    entries: IndexMap<String, CacheEntry>,
+struct CacheIndex<'a> {
+    timezone: std::borrow::Cow<'a, str>,
+    entries: Vec<CacheEntry>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+/// The index length, zero-padded so the trailer has a fixed size.
+const TRAILER_BYTES: usize = 20;
+
+#[derive(Serialize, Deserialize)]
 struct CacheEntry {
+    file: String,
     stamp: FileStamp,
     days: Vec<(Day, DayEntry)>,
     keys: Vec<String>,
-    /// Left encoded until a merge needs it: only a file sharing keys with an earlier one does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    messages: Option<Box<RawValue>>,
+    messages: Option<Span>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Span {
+    offset: u64,
+    bytes: usize,
+}
+
+/// One entry's encoded messages, still in the cache file.
+#[derive(Clone, Debug)]
+pub struct StoredMessages {
+    file: Arc<File>,
+    span: Span,
+}
+
+impl StoredMessages {
+    fn read(&self) -> io::Result<Vec<u8>> {
+        let mut file = self.file.as_ref();
+        file.seek(SeekFrom::Start(self.span.offset))?;
+        let mut encoded = vec![0; self.span.bytes];
+        file.read_exact(&mut encoded)?;
+        Ok(encoded)
+    }
+
+    /// `None` when they cannot be read, so the file's days count as a whole.
+    pub(super) fn decode(&self, keys: &[String]) -> Option<Vec<CachedMessage>> {
+        decode_messages(&self.read().ok()?, keys)
+    }
 }
 
 /// Messages over a string table; `key` indexes the entry's keys, or the table as `-(i + 1)`.
@@ -94,7 +128,7 @@ struct EncodedMessage {
 }
 
 /// `None` when the messages cannot be encoded; the file is then left uncached and parsed again next run.
-fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Box<RawValue>> {
+fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Vec<u8>> {
     let mut strings: Vec<String> = Vec::new();
     let mut indexes: HashMap<String, u32> = HashMap::new();
     let mut intern = |value: &str| -> Option<u32> {
@@ -130,12 +164,11 @@ fn encode_messages(messages: &[CachedMessage], keys: &[String]) -> Option<Box<Ra
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    serde_json::value::to_raw_value(&EncodedMessages { strings, rows }).ok()
+    serde_json::to_vec(&EncodedMessages { strings, rows }).ok()
 }
 
-/// `None` when the blob is corrupt, so the file's days count as a whole.
-pub(super) fn decode_messages(raw: &RawValue, keys: &[String]) -> Option<Vec<CachedMessage>> {
-    let encoded: EncodedMessages = serde_json::from_str(raw.get()).ok()?;
+fn decode_messages(encoded: &[u8], keys: &[String]) -> Option<Vec<CachedMessage>> {
+    let encoded: EncodedMessages = serde_json::from_slice(encoded).ok()?;
     let text = |i: u32| encoded.strings.get(i as usize).cloned();
     let dates: Vec<Option<Day>> = encoded.strings.iter().map(|s| Day::parse(s)).collect(); // A few per file.
     encoded
@@ -164,108 +197,124 @@ pub(super) fn decode_messages(raw: &RawValue, keys: &[String]) -> Option<Vec<Cac
         .collect()
 }
 
-fn to_parse(entry: &CacheEntry) -> CachedParse {
-    CachedParse {
-        days: entry.days.iter().cloned().collect(),
-        keys: entry.keys.clone(),
-        messages: entry.messages.clone().map(Messages::Encoded),
-    }
-}
-
 /// One provider's per-file cache for one run.
 pub struct ParseCache {
     path: Option<PathBuf>,
     name: String,
     timezone: String,
-    previous: IndexMap<String, CacheEntry>,
-    had_previous: bool,
-    next: IndexMap<String, CacheEntry>,
-    missed: IndexMap<String, FileStamp>,
-    recorded: Vec<FileStamp>,
+    file: Option<Arc<File>>,
+    previous: HashMap<String, CacheEntry>,
+}
+
+/// A source file as this run saw it.
+pub struct Source<'a> {
+    pub path: &'a Path,
+    pub stamp: Option<FileStamp>,
+    pub parse: &'a CachedParse,
+    pub was_cached: bool,
 }
 
 impl ParseCache {
     #[must_use]
     pub fn open(context: &CacheContext, name: &str) -> Self {
         let path = context.dir.as_ref().map(|dir| dir.join(context.file_name(name)));
-        let previous = path.as_deref().map_or_default(|p| read_cache_file(p, &context.timezone));
+        // An unreadable cache only costs a full parse.
+        let (file, previous) = path.as_deref().and_then(|p| read_index(p, &context.timezone).ok()).unzip();
         Self {
             path,
             name: name.to_owned(),
             timezone: context.timezone.clone(),
-            had_previous: !previous.is_empty(),
-            previous,
-            next: IndexMap::new(),
-            missed: IndexMap::new(),
-            recorded: Vec::new(),
+            file,
+            previous: previous.unwrap_or_default(),
         }
     }
 
-    /// The cached parse for `file`, or `None` when absent or stale.
-    pub fn lookup(&mut self, file: &Path, stamp: Option<FileStamp>) -> Option<CachedParse> {
-        let stamp = stamp?;
-        let key = file.to_string_lossy().into_owned();
-        if self.path.is_none() {
-            self.missed.insert(key, stamp);
+    /// The cached parse for `file`, or `None` when absent or stale. Moved out, so each file can be asked for once.
+    pub fn take(&mut self, file: &Path, stamp: Option<FileStamp>) -> Option<CachedParse> {
+        let key = file.to_string_lossy();
+        if self.previous.get(key.as_ref())?.stamp != stamp? {
             return None;
         }
-        match self.previous.get(&key) {
-            Some(entry) if entry.stamp == stamp => {
-                let entry = self.previous.swap_remove(&key)?; // Moved, not cloned: blobs are most of the cache.
-                let parse = to_parse(&entry);
-                self.next.insert(key, entry);
-                Some(parse)
-            }
-            _ => {
-                self.missed.insert(key, stamp); // Before the parse, so a write during it reads as a change next run.
-                None
-            }
-        }
+        let entry = self.previous.remove(key.as_ref())?;
+        let stored = |span| Some(Messages::Stored(StoredMessages { file: self.file.clone()?, span }));
+        Some(CachedParse {
+            days: entry.days.into_iter().collect(),
+            keys: entry.keys,
+            messages: entry.messages.and_then(stored),
+        })
     }
 
-    pub fn record(&mut self, file: &Path, parse: &CachedParse) {
-        let key = file.to_string_lossy().into_owned();
-        let Some(stamp) = self.missed.get(&key).copied().or_else(|| FileStamp::of(file)) else { return };
-        self.recorded.push(stamp);
-        if self.path.is_none() {
-            return;
-        }
-        let messages = match &parse.messages {
-            Some(Messages::Decoded(messages)) => {
-                let Some(raw) = encode_messages(messages, &parse.keys) else { return };
-                Some(raw)
-            }
-            Some(Messages::Encoded(raw)) => Some(raw.clone()),
-            None => None,
-        };
-        let days = parse.days.iter().map(|(d, e)| (*d, e.clone())).collect();
-        self.next.insert(key, CacheEntry { stamp, days, keys: parse.keys.clone(), messages });
-    }
-
-    /// Total size of the files looked up and missed so far.
-    #[must_use]
-    pub fn missed_bytes(&self) -> u64 {
-        self.missed.values().map(|s| s.size).sum()
-    }
-
-    /// Persist. Entries never looked up this run are dropped, so deleted logs age out.
-    pub fn save(self) {
+    /// Persist. Entries of files that are gone are dropped, so deleted logs age out.
+    pub fn save(self, sources: &[Source<'_>]) {
         let Some(path) = &self.path else { return };
-        // Hits were moved out of `previous`, so what is left there was missed or not looked up.
-        let evicted = self.previous.keys().any(|file| !self.next.contains_key(file));
-        if self.recorded.is_empty() && !evicted {
+        let changed: Vec<FileStamp> = sources.iter().filter(|s| !s.was_cached).filter_map(|s| s.stamp).collect();
+        // What was cached and is still valid was taken, so what is left changed or is gone.
+        let current: HashSet<_> = sources.iter().map(|s| s.path.to_string_lossy()).collect();
+        let evicted = self.previous.keys().any(|file| !current.contains(file.as_str()));
+        if changed.is_empty() && !evicted {
             return;
         }
-        let update = !evicted && self.had_previous;
-        if update && is_cheaper_to_rescan(&self.recorded, FileStamp::of(path)) {
+        if !evicted && self.file.is_some() && is_cheaper_to_rescan(&changed, FileStamp::of(path)) {
             return;
         }
-        let file = CacheFile { timezone: self.timezone.clone(), entries: self.next };
-        let Ok(json) = serde_json::to_string(&file) else { return };
-        if write_file_atomic(path, &json, None).is_ok() {
+        if write_atomic_with(path, None, |file| write_cache(file, &self.timezone, sources)).is_ok() {
             prune_siblings(path, &self.name);
         }
     }
+}
+
+fn write_cache(file: &mut File, timezone: &str, sources: &[Source<'_>]) -> io::Result<()> {
+    let mut out = BufWriter::new(file);
+    let mut offset = 0;
+    let mut entries = Vec::with_capacity(sources.len());
+    for source in sources {
+        let Some(stamp) = source.stamp else { continue };
+        let CachedParse { days, keys, messages } = source.parse;
+        let encoded = match messages {
+            Some(Messages::Decoded(messages)) => {
+                let Some(encoded) = encode_messages(messages, keys) else { continue };
+                Some(encoded)
+            }
+            Some(Messages::Stored(stored)) => Some(stored.read()?),
+            None => None,
+        };
+        let messages = encoded.as_ref().map(|encoded| Span { offset, bytes: encoded.len() });
+        if let Some(encoded) = encoded {
+            out.write_all(&encoded)?;
+            out.write_all(b"\n")?;
+            offset += encoded.len() as u64 + 1;
+        }
+        let days = days.iter().map(|(d, e)| (*d, e.clone())).collect();
+        entries.push(CacheEntry {
+            file: source.path.to_string_lossy().into_owned(),
+            stamp,
+            days,
+            keys: keys.clone(),
+            messages,
+        });
+    }
+    let index = serde_json::to_vec(&CacheIndex { timezone: timezone.into(), entries })?;
+    out.write_all(&index)?;
+    write!(out, "{:0TRAILER_BYTES$}", index.len())?;
+    out.flush()
+}
+
+fn read_index(path: &Path, timezone: &str) -> io::Result<(Arc<File>, HashMap<String, CacheEntry>)> {
+    let invalid = || io::Error::from(io::ErrorKind::InvalidData);
+    let mut file = File::open(path)?;
+    let mut trailer = [0; TRAILER_BYTES];
+    let end = file.metadata()?.len().checked_sub(TRAILER_BYTES as u64).ok_or_else(invalid)?;
+    file.seek(SeekFrom::Start(end))?;
+    file.read_exact(&mut trailer)?;
+    let bytes: u64 = std::str::from_utf8(&trailer).ok().and_then(|t| t.parse().ok()).ok_or_else(invalid)?;
+    file.seek(SeekFrom::Start(end.checked_sub(bytes).ok_or_else(invalid)?))?;
+    let mut text = vec![0; usize::try_from(bytes).map_err(|_| invalid())?];
+    file.read_exact(&mut text)?;
+    let index: CacheIndex<'_> = serde_json::from_slice(&text)?;
+    if index.timezone != timezone {
+        return Err(invalid());
+    }
+    Ok((Arc::new(file), index.entries.into_iter().map(|entry| (entry.file.clone(), entry)).collect()))
 }
 
 /// Only live transcripts changed, and rescanning them next run costs less than rewriting all of history.
@@ -280,14 +329,6 @@ fn is_cheaper_to_rescan(recorded: &[FileStamp], cache_file: Option<FileStamp>) -
         bytes += stamp.size;
     }
     bytes < cache_file.size
-}
-
-fn read_cache_file(path: &Path, timezone: &str) -> IndexMap<String, CacheEntry> {
-    let Ok(text) = std::fs::read_to_string(path) else { return IndexMap::new() }; // Only costs a full parse.
-    match serde_json::from_str::<CacheFile>(&text) {
-        Ok(file) if file.timezone == timezone => file.entries,
-        _ => IndexMap::new(),
-    }
 }
 
 /// Keeps the newest other keyed file, which another live writer (CLI, app, or another version) refreshes on each save.

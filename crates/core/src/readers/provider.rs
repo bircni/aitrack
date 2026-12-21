@@ -51,14 +51,14 @@ pub struct CachedParse {
     pub days: DayMap,
     /// Claude message keys in file order; Codex has no cross-file dedup.
     pub keys: Vec<String>,
-    /// Claude only. From the cache they stay encoded until a merge needs them.
+    /// Claude only. From the cache they stay in its file until a merge needs them.
     pub messages: Option<Messages>,
 }
 
 #[derive(Clone, Debug)]
 pub enum Messages {
     Decoded(Vec<CachedMessage>),
-    Encoded(Box<serde_json::value::RawValue>),
+    Stored(super::cache::StoredMessages),
 }
 
 impl CachedParse {
@@ -66,7 +66,7 @@ impl CachedParse {
     pub fn messages(&self) -> Option<std::borrow::Cow<'_, [CachedMessage]>> {
         match self.messages.as_ref()? {
             Messages::Decoded(messages) => Some(std::borrow::Cow::Borrowed(messages)),
-            Messages::Encoded(raw) => super::cache::decode_messages(raw, &self.keys).map(std::borrow::Cow::Owned),
+            Messages::Stored(stored) => stored.decode(&self.keys).map(std::borrow::Cow::Owned),
         }
     }
 }
