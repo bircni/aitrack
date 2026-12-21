@@ -363,7 +363,7 @@ mod tests {
             drop(replies);
             Ok(Response {
                 status,
-                headers: etag.map(|e| vec![("etag".into(), e.into())]).unwrap_or_default(),
+                headers: etag.map_or_default(|e| vec![("etag".into(), e.into())]),
                 body: body.into_bytes(),
             })
         }

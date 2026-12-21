@@ -99,7 +99,7 @@ pub fn write_machine_file(
                 | super::validate::Diagnostic::ProjectsDropped { .. }) => other.to_string(),
             },
         );
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
         return Err(MachineFileError::Invalid { name, reason });
     }
     let contents = if encrypt {
