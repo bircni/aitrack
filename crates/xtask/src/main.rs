@@ -20,7 +20,9 @@ use sha2::{Digest, Sha256};
 use aitrack_core::hex;
 use aitrack_core::js::stringify_pretty;
 
-use crate::pricing::{Catalogs, Finding, Result, Tables, apply_catalog_rates, compare_table, fetch_catalogs, summary};
+use crate::pricing::{
+    Catalogs, Finding, Result, Tables, apply_catalog_rates, compare_table, fetch_catalogs, missing_models, summary,
+};
 
 #[expect(clippy::expect_used, reason = "xtask sits two levels below the workspace root")]
 fn root() -> PathBuf {
@@ -191,8 +193,23 @@ fn pricing_check() -> Result<bool> {
     let codex =
         check_table("Codex current (LiteLLM openai/* + models.dev)", table("/codex/current"), &["openai"], &catalogs);
 
+    let mut missing = missing_models(&[table("/claude/models")], "anthropic", &catalogs);
+    missing.extend(missing_models(&[table("/codex/current"), table("/codex/historical")], "openai", &catalogs));
+    if !missing.is_empty() {
+        println!("\n── Missing from the tables ──");
+        for (id, rates) in &missing {
+            println!("✗ {id:<28} catalog: {}", saw((rates.input, rates.output)));
+        }
+    }
+
     let (drift, unverified) = (claude.0 + codex.0, claude.1 + codex.1);
     println!();
+    if !missing.is_empty() {
+        println!(
+            "{} model(s) missing — add them to crates/pricing/tables from the official price list.",
+            missing.len()
+        );
+    }
     if drift > 0 {
         println!("{drift} model(s) drift from catalogs — update the tables or run: cargo xtask pricing-pack --write");
     } else if unverified > 0 {
@@ -202,7 +219,7 @@ fn pricing_check() -> Result<bool> {
     } else {
         println!("All verified pricing matches LiteLLM / models.dev catalogs.");
     }
-    Ok(drift == 0)
+    Ok(drift == 0 && missing.is_empty())
 }
 
 const USAGE: &str = "Usage: cargo xtask <command>
@@ -211,7 +228,8 @@ const USAGE: &str = "Usage: cargo xtask <command>
   pricing-pack [--write] [--snapshot] [--offline]
                                        rebuild the pricing pack (and the tables with --write, the bundled
                                        catalog snapshot with --snapshot)
-  pricing-check                        compare the tables with LiteLLM and models.dev
+  pricing-check                        compare the tables with LiteLLM and models.dev, and list
+                                       models they lack
   version                              print the workspace version
   release [bump|version] [--dry-run]   bump, changelog, commit, tag and push from main
   release-notes <tag> [changelog]      print one changelog section

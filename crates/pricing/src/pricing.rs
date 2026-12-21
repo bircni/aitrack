@@ -133,7 +133,9 @@ impl Pricing {
                 let table = self.lookup_codex(&id, date).map(|found| Rates {
                     input: found.input_per_million,
                     output: found.output_per_million,
-                    cached_input: found.input_per_million * CACHE_READ_RATE_MULTIPLIER,
+                    cached_input: found
+                        .cache_read_per_million
+                        .unwrap_or(found.input_per_million * CACHE_READ_RATE_MULTIPLIER),
                 });
                 table.or_else(|| self.catalog_rates(&id, &["openai"]).map(Rates::from))
             }
@@ -170,6 +172,7 @@ mod tests {
             bundled.rates("codex", "gpt-5.1-codex-high"),
             Some(Rates { input: 1.25, output: 10.0, cached_input: 0.125 })
         );
+        assert_eq!(bundled.rates("codex", "gpt-6.2-sol"), Some(Rates { input: 2.0, output: 10.0, cached_input: 0.1 }));
         for (provider, model) in
             [("mistral", "mistral-medium-latest"), ("mistral", "mistral-small-latest"), ("gemini", "gemini-2.5-pro")]
         {
@@ -192,8 +195,9 @@ mod tests {
         assert_eq!(published.rates("openai", "gpt-listed").map(|rates| rates.cached_input), Some(1.25));
         assert_eq!(published.rates("mistral", "m").map(|rates| rates.cached_input), Some(2.5));
         let input = |rates: Option<Rates>| rates.map(|rates| rates.input);
-        assert_eq!(input(published.rates("codex", "gpt-5.6-sol")), Some(4.0));
+        assert_eq!(input(published.rates("codex", "gpt-5.6-sol")), Some(5.0));
         assert_eq!(input(published.rates_on("codex", "gpt-5.6-sol", "2026-08-20")), Some(5.0));
+        assert_eq!(input(published.rates_on("codex", "gpt-5.6-sol", "2026-11-21")), Some(4.0));
 
         let files: IndexMap<String, String> =
             serde_json::from_str(include_str!("../tests/fixtures/synthetic-pack.json")).unwrap();

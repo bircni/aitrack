@@ -13,7 +13,7 @@ use crate::data::model_id::{
 use crate::data::types::TokenCounts;
 use crate::js::locale_compare;
 
-/// Models priced by a family fallback, whose rate can be off by a tier, so they are reported.
+/// Models priced by a guess from their family, which can be off, so they are reported.
 #[derive(Default, Debug)]
 pub struct FallbackCollector(Mutex<BTreeSet<String>>);
 
@@ -58,6 +58,10 @@ pub fn find_claude_pricing(
     }
     if let Some(rates) = pricing.lookup_catalog_claude(&id) {
         return Some(rates);
+    }
+    if let Some(sibling) = pricing.older_claude_sibling(&id) {
+        record(fallbacks, &id);
+        return pricing.lookup_claude(&sibling, usage_date).or_else(|| pricing.lookup_catalog_claude(&sibling));
     }
     // An id that names no family stays unpriced rather than guessed as Sonnet.
     let family = CLAUDE_FAMILIES.iter().find(|family| id.contains(*family))?;
@@ -126,6 +130,10 @@ pub fn find_codex_pricing(
     if let Some(rates) = pricing.lookup_catalog_codex(&id) {
         return Some(rates);
     }
+    if let Some(sibling) = pricing.older_codex_sibling(&id) {
+        record(fallbacks, &id);
+        return pricing.lookup_codex(&sibling, usage_date).or_else(|| pricing.lookup_catalog_codex(&sibling));
+    }
     let fallback = pricing.codex_family_fallback(&id)?;
     record(fallbacks, &id);
     Some(fallback)
@@ -148,12 +156,10 @@ pub fn estimate_codex_cost(
     let p = find_codex_pricing(pricing, model, usage_date, fallbacks)?;
     let fresh = input.saturating_sub(cached) as f64;
     let cached = cached.min(input) as f64;
-    Some(
-        (fresh * p.input_per_million
-            + cached * p.input_per_million * CACHE_READ_RATE_MULTIPLIER
-            + output as f64 * p.output_per_million)
-            / 1_000_000.0,
-    )
+    let cache_read = p
+        .cache_read_per_million
+        .map_or_else(|| cached * p.input_per_million * CACHE_READ_RATE_MULTIPLIER, |rate| cached * rate);
+    Some((fresh * p.input_per_million + cache_read + output as f64 * p.output_per_million) / 1_000_000.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

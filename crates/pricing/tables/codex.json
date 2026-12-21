@@ -1,13 +1,18 @@
 {
-  "updatedAt": "2026-09-29",
+  "updatedAt": "2026-12-21",
   "source": "https://developers.openai.com/api/docs/pricing",
-  "comment": "USD per million tokens. Cache hits bill at 10% of input at estimate time. current is checked by pricing:check; historical is kept for old sessions.",
+  "comment": "USD per million tokens. Cache hits bill at 10% of input unless a row has cacheReadPerMillion. current is checked by pricing:check; historical is kept for old sessions.",
   "current": {
+    "gpt-6.3-astra": { "inputPerMillion": 8, "outputPerMillion": 40, "cacheReadPerMillion": 0.4 },
+    "gpt-6.2-astra": { "inputPerMillion": 8, "outputPerMillion": 40, "cacheReadPerMillion": 0.4 },
+    "gpt-6.2-sol": { "inputPerMillion": 2, "outputPerMillion": 10, "cacheReadPerMillion": 0.1 },
     "gpt-6-astra": { "inputPerMillion": 10, "outputPerMillion": 50 },
-    "gpt-6.1-sol": { "inputPerMillion": 2, "outputPerMillion": 10 },
+    "gpt-6.1-sol": { "inputPerMillion": 2, "outputPerMillion": 10, "cacheReadPerMillion": 0.1 },
+    "gpt-6.1-terra": { "inputPerMillion": 1, "outputPerMillion": 5, "cacheReadPerMillion": 0.05 },
     "gpt-6-sol": { "inputPerMillion": 2, "outputPerMillion": 10 },
     "gpt-6-luna": { "inputPerMillion": 0.1, "outputPerMillion": 0.5 },
-    "gpt-5.6-sol": { "inputPerMillion": 4, "outputPerMillion": 20 },
+    "gpt-5.6": { "inputPerMillion": 5, "outputPerMillion": 30 },
+    "gpt-5.6-sol": { "inputPerMillion": 5, "outputPerMillion": 30 },
     "gpt-5.6-terra": { "inputPerMillion": 2, "outputPerMillion": 12 },
     "gpt-5.6-luna": { "inputPerMillion": 0.2, "outputPerMillion": 1.2 },
     "gpt-5.5": { "inputPerMillion": 5, "outputPerMillion": 30 },
@@ -28,8 +33,13 @@
     "gpt-5.1": { "inputPerMillion": 1.25, "outputPerMillion": 10 }
   },
   "overrides": {
+    "gpt-5.6": [
+      { "before": "2026-08-21", "pricing": { "inputPerMillion": 5, "outputPerMillion": 30 } },
+      { "before": "2026-12-01", "pricing": { "inputPerMillion": 4, "outputPerMillion": 20 } }
+    ],
     "gpt-5.6-sol": [
-      { "before": "2026-08-21", "pricing": { "inputPerMillion": 5, "outputPerMillion": 30 } }
+      { "before": "2026-08-21", "pricing": { "inputPerMillion": 5, "outputPerMillion": 30 } },
+      { "before": "2026-12-01", "pricing": { "inputPerMillion": 4, "outputPerMillion": 20 } }
     ],
     "gpt-5.6-terra": [
       { "before": "2026-07-30", "pricing": { "inputPerMillion": 2.5, "outputPerMillion": 15 } }

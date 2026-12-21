@@ -1,7 +1,7 @@
 name: Publish pricing pack branch
 
 # Orphan `pricing` branch = live rate pack for installed CLIs.
-# Daily rebuild pulls LiteLLM + models.dev, merges Claude/Codex IO into the
+# A rebuild every 6 hours pulls LiteLLM + models.dev, merges Claude/Codex IO into the
 # published supplement, and commits on top of the branch history when rates changed.
 # Apps cache under ~/.config/aitrack/pricing/.
 # No pack ships with a release; crates/pricing/tables/*.json and a catalog snapshot are bundled as the offline baseline.
@@ -16,7 +16,7 @@ on:
       - 'crates/xtask/**'
       - '.github/workflows/publish-pricing-branch.yml'
   schedule:
-    - cron: '15 6 * * *' # daily 06:15 UTC
+    - cron: '15 */6 * * *'
 
 permissions:
   contents: write
@@ -56,7 +56,7 @@ jobs:
           cat > "$fresh/README.md" <<'EOF'
           # aitrack pricing pack
 
-          Live rates for installed `aitrack` CLIs. Rebuilt daily from LiteLLM + models.dev
+          Live rates for installed `aitrack` CLIs. Rebuilt every 6 hours from LiteLLM + models.dev
           (Claude/Codex IO merged into `supplement.json`).
 
           | File | Role |

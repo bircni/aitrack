@@ -89,15 +89,18 @@ and no provider or remote requests, from the DMG, the installer (Windows needs `
 The editable sources of first-party rates, also the offline baseline every build bundles, are
 `crates/pricing/tables/{claude,codex}.json`. Next to them, `crates/pricing/snapshot/` holds the
 catalogs as last fetched, so models the tables lack price offline too. No pricing pack ships with a
-release: CI builds `artifacts/pricing-pack/` and publishes it daily to the orphan `pricing` branch, adding a
+release: CI builds `artifacts/pricing-pack/` and publishes it every 6 hours to the orphan `pricing` branch, adding a
 commit when rates changed; installs refresh into `~/.config/aitrack/pricing/`.
 
 ```sh
 cargo xtask pricing-pack            # fetch catalogs → artifacts/pricing-pack/
 cargo xtask pricing-pack --write    # also patch Claude/Codex IO into the tables
 cargo xtask pricing-pack --snapshot # also refresh the bundled catalog snapshot
-cargo xtask pricing-check           # compare the tables with the catalogs
+cargo xtask pricing-check           # compare the tables with the catalogs, list models they lack
 ```
+
+`pricing-check.yml` runs the check daily and fails on drift or a missing model: add the official rates
+to the tables and bump their `updatedAt`.
 
 ## Commit messages
 
