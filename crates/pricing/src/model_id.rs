@@ -89,6 +89,26 @@ pub fn canonicalize_claude_model_id(model: &str) -> String {
     format!("{folded}{tier}")
 }
 
+/// The family and version of a plain Claude (`claude-opus-5-5`) or GPT (`gpt-6.1-sol`) id. Dated
+/// releases and rate tiers have none.
+#[must_use]
+pub fn model_family_version(id: &str) -> Option<(&str, (u32, u32))> {
+    let number = |part: &str| {
+        let plain = (1..=2).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+        plain.then(|| part.parse().ok()).flatten()
+    };
+    if let Some(rest) = id.strip_prefix("claude-") {
+        let (family, version) = rest.split_once('-')?;
+        let (major, minor) = version.split_once('-').unwrap_or((version, "0"));
+        return CLAUDE_FAMILIES.contains(&family).then_some((family, (number(major)?, number(minor)?)));
+    }
+    let rest = id.strip_prefix("gpt-")?;
+    let (version, family) = rest.split_once('-').unwrap_or((rest, ""));
+    let (major, minor) = version.split_once('.').unwrap_or((version, "0"));
+    let dated = family.split('-').any(|part| part.len() >= 4 && part.bytes().all(|b| b.is_ascii_digit()));
+    (!dated && !family.ends_with("fast")).then_some((family, (number(major)?, number(minor)?)))
+}
+
 /// Where the leftmost `(?:-thinking)?(?:-(?:TOKEN))+(?:-thinking)?$` match starts, `max` excepted after `-codex-`.
 fn effort_suffix_start(model: &str) -> Option<usize> {
     model.match_indices('-').map(|(i, _)| i).find(|&start| {
@@ -154,6 +174,24 @@ fn version_first(id: &str) -> Option<(&str, Option<&str>, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_family_and_version_of_plain_ids_only() {
+        assert_eq!(model_family_version("claude-opus-5-6"), Some(("opus", (5, 6))));
+        assert_eq!(model_family_version("claude-sonnet-5"), Some(("sonnet", (5, 0))));
+        assert_eq!(model_family_version("gpt-6.1-sol"), Some(("sol", (6, 1))));
+        assert_eq!(model_family_version("gpt-5.5"), Some(("", (5, 5))));
+        for id in [
+            "claude-opus-5-20261101",
+            "claude-opus-5-5-fast",
+            "claude-mythos-x",
+            "gpt-5-2025-08-07",
+            "gpt-6-sol-fast",
+            "o3",
+        ] {
+            assert_eq!(model_family_version(id), None, "{id}");
+        }
+    }
 
     #[test]
     fn matches_the_typescript_library_for_every_fixture_id() {

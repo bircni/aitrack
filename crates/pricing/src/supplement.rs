@@ -40,11 +40,21 @@ impl From<ModelRates> for ClaudePricing {
 pub struct CodexPricing {
     pub input_per_million: f64,
     pub output_per_million: f64,
+    /// Only where it is not [`CACHE_READ_RATE_MULTIPLIER`] of the input rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_per_million: Option<f64>,
 }
 
 impl From<ModelRates> for CodexPricing {
     fn from(rates: ModelRates) -> Self {
-        Self { input_per_million: rates.input, output_per_million: rates.output }
+        // Feeds round a tenth differently in the last bit, which would change stored costs.
+        let listed =
+            rates.cache_read_explicit && (rates.cache_read - rates.input * CACHE_READ_RATE_MULTIPLIER).abs() > 1e-9;
+        Self {
+            input_per_million: rates.input,
+            output_per_million: rates.output,
+            cache_read_per_million: listed.then_some(rates.cache_read),
+        }
     }
 }
 
@@ -166,6 +176,11 @@ fn overrides(value: Option<&Value>, fields: &[&str]) -> bool {
 }
 
 const IO: &[&str] = &["inputPerMillion", "outputPerMillion"];
+
+fn codex_row(row: &Value) -> bool {
+    rates(Some(row), IO) && row.get("cacheReadPerMillion").is_none_or(|read| amount(Some(read)))
+}
+
 const CLAUDE: &[&str] = &["inputPerMillion", "outputPerMillion", "cacheReadPerMillion", "cacheCreatePerMillion"];
 
 /// A published supplement, validated before a single rate is trusted. Whether each Codex
@@ -180,8 +195,8 @@ pub fn parse_supplement(value: &Value) -> Option<Supplement> {
         && map(claude.get("models"), |row| rates(Some(row), CLAUDE))
         && overrides(claude.get("overrides"), CLAUDE)
         && CLAUDE_FAMILIES.iter().all(|family| rates(fallback.and_then(|f| f.get(*family)), CLAUDE))
-        && map(codex.get("current"), |row| rates(Some(row), IO))
-        && map(codex.get("historical"), |row| rates(Some(row), IO))
+        && map(codex.get("current"), codex_row)
+        && map(codex.get("historical"), codex_row)
         && overrides(codex.get("overrides"), IO)
         && codex.get("familyFallback").and_then(Value::as_array).is_some_and(|rules| {
             rules.iter().all(|rule| {
@@ -200,6 +215,6 @@ mod tests {
 
     #[test]
     fn every_bundled_table_parses_and_dates_the_supplement() {
-        assert_eq!(bundled_supplement().updated_at, "2026-12-04T00:00:00.000Z");
+        assert_eq!(bundled_supplement().updated_at, "2026-12-21T00:00:00.000Z");
     }
 }

@@ -7,7 +7,7 @@ use aitrack_core::data::types::TokenCounts;
 use aitrack_core::pricing::catalog::Catalog;
 use aitrack_core::pricing::cost::{
     FallbackCollector, estimate_claude_cost_from_aggregate, estimate_claude_cost_from_stored_counts,
-    estimate_codex_cost,
+    estimate_codex_cost, find_claude_pricing, find_codex_pricing,
 };
 use aitrack_core::pricing::model_pricing::ModelPricing;
 use aitrack_core::pricing::store::PricingStore;
@@ -87,4 +87,21 @@ fn a_newer_pack_merges_and_fills_gaps_from_catalogs_as_4x_does() {
     .unwrap();
     let store = PricingStore::open(dir.path());
     check(&store.current(), &fixture("costs-pack.json"));
+}
+
+#[test]
+fn an_unlisted_model_is_priced_like_its_newest_older_sibling_and_reported() {
+    let mut supplement = bundled_supplement();
+    supplement.claude.models.shift_remove("claude-opus-5-6");
+    supplement.codex.current.shift_remove("gpt-6.2-sol");
+    let pricing = ModelPricing::new(supplement, Catalog::default(), Catalog::default());
+    let fallbacks = FallbackCollector::default();
+    let claude = |id: &str| find_claude_pricing(&pricing, id, None, Some(&fallbacks));
+    let codex = |id: &str| find_codex_pricing(&pricing, id, None, Some(&fallbacks));
+
+    assert_eq!(claude("claude-opus-5-6"), claude("claude-opus-5-5"));
+    assert_eq!(claude("claude-opus-4-9"), claude("claude-opus-4-8"));
+    assert_eq!(codex("gpt-6.2-sol"), codex("gpt-6.1-sol"));
+    assert_eq!(codex("gpt-9"), None);
+    assert_eq!(fallbacks.drain(), ["claude-opus-4-9", "claude-opus-5-6", "gpt-6.2-sol"]);
 }

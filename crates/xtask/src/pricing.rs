@@ -4,9 +4,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use aitrack_core::data::model_id::model_family_version;
 use aitrack_core::http::{HttpClient, Request};
 use aitrack_core::js::{locale_compare, number_to_string};
 use aitrack_core::pricing::catalog::{Catalog, ModelRates, find_catalog_rates, parse_compact_catalog};
+use aitrack_core::pricing::rates::CACHE_READ_RATE_MULTIPLIER;
 use aitrack_core::time::{Clock, iso_millis};
 use jiff::Timestamp;
 use serde_json::{Map, Value, json};
@@ -283,14 +285,23 @@ pub fn apply_catalog_rates(supplement: &mut Value, catalogs: &Catalogs) -> Chang
     if let Some(current) = supplement.pointer_mut("/codex/current").and_then(Value::as_object_mut) {
         for (id, row) in current.iter_mut() {
             let Some(rates) = catalogs.rates(id, &["openai"]) else { continue };
+            let read = row
+                .get("cacheReadPerMillion")
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| field(row, "inputPerMillion") * CACHE_READ_RATE_MULTIPLIER);
+            let read_stale = rates.cache_read_explicit && !rates_equal(read, rates.cache_read);
             if rates_equal(field(row, "inputPerMillion"), rates.input)
                 && rates_equal(field(row, "outputPerMillion"), rates.output)
+                && !read_stale
             {
                 continue;
             }
             let Some(row) = row.as_object_mut() else { continue };
             row.insert("inputPerMillion".into(), json!(rates.input));
             row.insert("outputPerMillion".into(), json!(rates.output));
+            if read_stale {
+                row.insert("cacheReadPerMillion".into(), json!(rates.cache_read));
+            }
             changes.codex.push(id.clone());
         }
     }
@@ -332,6 +343,37 @@ pub fn compare_table<'a>(
             (id.as_str(), row, finding)
         })
         .collect()
+}
+
+/// GPT variants no coding agent runs.
+const UNTRACKED_FAMILIES: [&str; 8] = ["chat", "cyber", "healthcare", "law", "preview", "rosalind", "search", "turbo"];
+
+/// Models of `provider` the catalogs list and `tables` lack, unless a table row of the family is newer.
+pub fn missing_models(
+    tables: &[&Map<String, Value>],
+    provider: &str,
+    catalogs: &Catalogs,
+) -> Vec<(String, ModelRates)> {
+    let prefix = if provider == "anthropic" { "claude-" } else { "gpt-" };
+    let rows = || tables.iter().flat_map(|table| table.keys());
+    let mut missing: Vec<(String, ModelRates)> = Vec::new();
+    for key in catalogs.primary.entries.keys().chain(catalogs.secondary.entries.keys()) {
+        let id = key.strip_prefix(provider).and_then(|rest| rest.strip_prefix('/')).unwrap_or(key);
+        let Some((family, version)) = model_family_version(id).filter(|_| id.starts_with(prefix)) else { continue };
+        let covered = rows().any(|row| {
+            row.starts_with(prefix)
+                && model_family_version(row).is_some_and(|(other, listed)| other == family && listed >= version)
+        });
+        let untracked = family.split('-').any(|part| UNTRACKED_FAMILIES.contains(&part));
+        if covered || untracked || missing.iter().any(|(known, _)| known == id) {
+            continue;
+        }
+        if let Some(rates) = catalogs.rates(id, &[provider]) {
+            missing.push((id.to_owned(), rates));
+        }
+    }
+    missing.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    missing
 }
 
 #[cfg(test)]
@@ -379,11 +421,31 @@ mod tests {
     }
 
     #[test]
+    fn reports_listed_models_newer_than_the_tables() {
+        let rates = json!({ "i": 1, "o": 5, "cw": 1, "cr": 0.1 });
+        let models = |ids: &[&str]| {
+            let models: Map<String, Value> = ids.iter().map(|id| ((*id).to_owned(), rates.clone())).collect();
+            json!({ "retrievedAt": "2026-01-01T00:00:00.000Z", "models": models })
+        };
+        let litellm =
+            models(&["claude-opus-5", "claude-opus-5-5", "gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-sol-healthcare"]);
+        let models_dev =
+            models(&["anthropic/claude-opus-5-6", "anthropic/claude-opus-5-6-20261221", "openai/gpt-6-nova"]);
+        let catalogs = Catalogs::from_compact(&litellm, &models_dev).unwrap();
+        let table = |id: &str| Map::from_iter([(id.to_owned(), json!({}))]);
+        let missing = |id: &str, provider: &str| -> Vec<String> {
+            missing_models(&[&table(id)], provider, &catalogs).into_iter().map(|(id, _)| id).collect()
+        };
+        assert_eq!(missing("claude-opus-5-5", "anthropic"), ["claude-opus-5-6"]);
+        assert_eq!(missing("gpt-6-sol", "openai"), ["gpt-6-nova", "gpt-6.1-sol"]);
+    }
+
+    #[test]
     fn moves_claude_cache_rates_with_the_input_rate_unless_published() {
         let litellm = json!({ "retrievedAt": "2026-01-01T00:00:00.000Z", "models": {
             "anthropic/claude-a": { "i": 6, "o": 30, "cw": 6, "cr": 0.6, "cre": false, "cwe": false },
             "anthropic/claude-b": { "i": 1, "o": 5, "cw": 1.25, "cr": 0.1 },
-            "openai/gpt-x": { "i": 2, "o": 8, "cw": 2, "cr": 0.2 }
+            "openai/gpt-x": { "i": 2, "o": 8, "cw": 2, "cr": 0.1 }
         }});
         let models_dev = json!({ "retrievedAt": "2026-01-01T00:00:00.000Z", "models": { "x/y": { "i": 1, "o": 1, "cw": 1, "cr": 1 } } });
         let catalogs = Catalogs::from_compact(&litellm, &models_dev).unwrap();
@@ -401,5 +463,6 @@ mod tests {
             to_string_pretty(&json!({ "inputPerMillion": 6, "outputPerMillion": 30, "cacheReadPerMillion": 0.6, "cacheCreatePerMillion": 7.5 })).unwrap()
         );
         assert_eq!(supplement["codex"]["current"]["gpt-x"]["inputPerMillion"], json!(2.0));
+        assert_eq!(supplement["codex"]["current"]["gpt-x"]["cacheReadPerMillion"], json!(0.1));
     }
 }

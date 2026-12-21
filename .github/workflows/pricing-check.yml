@@ -1,0 +1,26 @@
+name: Pricing check
+
+# Fails when a table rate differs from LiteLLM / models.dev or a new model is missing from the tables.
+# Scheduled rather than per PR: the feeds change without us.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 6 * * *' # daily 06:45 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Compare the tables with live feeds
+        run: cargo xtask pricing-check
