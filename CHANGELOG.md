@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v6.1.0] - 2026-12-21
+
+
+
+### Build
+
+- **deps:** Update dependencies, actions and the Rust toolchain (#189)
+
+### Features
+
+- **opentrack:** Opt-in renewal of an expired Claude Code login (#188)
+- **opentrack:** Show limits as plain bars and costs before activity (#191)
+- **cli:** Add a status line for Claude Code (#192)
+
+### Performance
+
+- **readers:** Move cached parses instead of copying them (#190)
+- **readers:** Cut the time and memory of reading changed logs (#193)
+
 ## [v6.0.2] - 2026-12-04
 
 
