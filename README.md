@@ -1,6 +1,6 @@
 # aitrack pricing pack
 
-Live rates for installed `aitrack` CLIs. Rebuilt daily from LiteLLM + models.dev
+Live rates for installed `aitrack` CLIs. Rebuilt every 6 hours from LiteLLM + models.dev
 (Claude/Codex IO merged into `supplement.json`).
 
 | File | Role |
