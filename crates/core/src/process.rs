@@ -34,11 +34,36 @@ pub fn run(
     cwd: Option<&Path>,
     timeout: Option<Duration>,
 ) -> Result<Finished, RunError> {
+    run_command(program, args, env, cwd, timeout, None)
+}
+
+/// [`run`] with `input` written to its stdin, which keeps a secret out of the argument list other processes see.
+///
+/// # Errors
+///
+/// When the command cannot start or times out.
+pub fn run_with_input(
+    program: &str,
+    args: &[&str],
+    input: &[u8],
+    timeout: Option<Duration>,
+) -> Result<Finished, RunError> {
+    run_command(program, args, &[], None, timeout, Some(input))
+}
+
+fn run_command(
+    program: &str,
+    args: &[&str],
+    env: &[(String, String)],
+    cwd: Option<&Path>,
+    timeout: Option<Duration>,
+    input: Option<&[u8]>,
+) -> Result<Finished, RunError> {
     let mut command = Command::new(program);
     command
         .args(args)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
@@ -47,6 +72,12 @@ pub fn run(
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
     let mut child = command.spawn().map_err(RunError::Spawn)?;
+    let feed = child.stdin.take().zip(input).map(|(mut stdin, input)| {
+        let input = input.to_vec();
+        std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut stdin, &input);
+        })
+    });
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
             let mut buffer = Vec::new();
@@ -69,6 +100,9 @@ pub fn run(
         }
         std::thread::sleep(Duration::from_millis(5));
     };
+    if let Some(feed) = feed {
+        let _ = feed.join();
+    }
     Ok(Finished { status, stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
 }
 
