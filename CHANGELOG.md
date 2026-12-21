@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v6.1.1] - 2026-12-21
+
+
+
+### Bug Fixes
+
+- **pricing:** Add the latest Claude and GPT rates and catch missing models (#194)
+
 ## [v6.1.0] - 2026-12-21
 
 
