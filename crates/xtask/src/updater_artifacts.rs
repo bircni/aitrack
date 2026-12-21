@@ -109,13 +109,13 @@ fn lay_out(from: &Path, to: &Path, key: Option<&SecretKey>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use aitrack_core::update::verify_minisign;
-    use minisign::KeyPair;
+    use minisign::{KeyAlgorithm, KeyPair};
 
     use super::*;
 
     #[test]
     fn signs_what_the_updater_verifies() {
-        let pair = KeyPair::generate_encrypted_keypair(Some("pw".into())).unwrap();
+        let pair = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, Some("pw".into())).unwrap();
         let secret = STANDARD.encode(pair.sk.to_box(None).unwrap().to_string());
         let public = STANDARD.encode(pair.pk.to_box().unwrap().to_string());
         let key = secret_key(&secret, "pw").unwrap();
