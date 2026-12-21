@@ -154,11 +154,11 @@ fn provider_limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, provid
             });
         }
         let stale = provider.quota_error.is_some();
-        let windows = provider.quota.as_ref().map(|q| q.windows.as_slice()).unwrap_or_default();
+        let windows = provider.quota.as_ref().map_or_default(|q| q.windows.as_slice());
         for window in windows.iter().filter(|w| is_primary_limit(w)) {
             limit_meter(ui, model, frame, &provider.key, window, stale);
         }
-        let values = provider.quota.as_ref().map(|q| q.values.as_slice()).unwrap_or_default();
+        let values = provider.quota.as_ref().map_or_default(|q| q.values.as_slice());
         if windows.iter().any(|w| !is_primary_limit(w)) || !values.is_empty() {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
@@ -346,7 +346,7 @@ pub fn compact(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 10.0;
         for provider in providers {
-            let windows = provider.quota.as_ref().map(|q| q.windows.as_slice()).unwrap_or_default();
+            let windows = provider.quota.as_ref().map_or_default(|q| q.windows.as_slice());
             let window = windows
                 .iter()
                 .find(|w| w.id == "session")

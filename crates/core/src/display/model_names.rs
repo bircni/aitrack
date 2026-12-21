@@ -6,7 +6,7 @@ use crate::data::model_id::{
 
 fn title_case(word: &str) -> String {
     let mut chars = word.chars();
-    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    chars.next().map_or_default(|first| first.to_uppercase().chain(chars).collect())
 }
 
 /// Hyphens as spaces, the first character of each ASCII `\w` run upper-cased.

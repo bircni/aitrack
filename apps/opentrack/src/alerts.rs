@@ -167,12 +167,12 @@ mod tests {
         assert_eq!(alerts[0].title, "Claude Code session almost used up");
         assert_eq!(alerts[0].body, "5% left until it resets.");
         let fired = fired_from(&alerts);
-        assert!(due_alerts(&clock(), "Claude Code", &quota, RULES, &fired, NOW).is_empty());
+        assert_eq!(due_alerts(&clock(), "Claude Code", &quota, RULES, &fired, NOW), Vec::new());
         let drifted = QuotaWindow { resets_at: Some(iso(NOW + 3.0 * HOUR + 1000.0)), ..session_window(95.0, 2.0) };
-        assert!(due_alerts(&clock(), "Claude Code", &snapshot(vec![drifted]), RULES, &fired, NOW).is_empty());
+        assert_eq!(due_alerts(&clock(), "Claude Code", &snapshot(vec![drifted]), RULES, &fired, NOW), Vec::new());
         let early = AlertRules { almost_out_left: 30.0, ..RULES };
         let quota = snapshot(vec![session_window(75.0, 4.0)]);
-        assert!(due_alerts(&clock(), "Claude Code", &quota, RULES, &FiredAlerts::new(), NOW).is_empty());
+        assert_eq!(due_alerts(&clock(), "Claude Code", &quota, RULES, &FiredAlerts::new(), NOW), Vec::new());
         let alerts = due_alerts(&clock(), "Claude Code", &quota, early, &FiredAlerts::new(), NOW);
         assert_eq!(alerts[0].body, "25% left until it resets.");
     }
@@ -194,8 +194,9 @@ mod tests {
         assert_eq!(alerts[0].title, "Codex session on pace to run out");
         assert_eq!(alerts[0].body, "At this rate it runs out around 12:37\u{202f}PM, before it resets.");
         let fired = fired_from(&alerts);
-        assert!(
-            due_alerts(&clock(), "Codex", &snapshot(vec![session_window(80.0, 2.5)]), RULES, &fired, NOW).is_empty()
+        assert_eq!(
+            due_alerts(&clock(), "Codex", &snapshot(vec![session_window(80.0, 2.5)]), RULES, &fired, NOW),
+            Vec::new()
         );
     }
 
@@ -217,8 +218,8 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].title, "Codex weekly resets soon");
         assert_eq!(alerts[0].body, "80% is still left, and it resets around Tue 12:00\u{202f}AM.");
-        assert!(due_alerts(&clock(), "Codex", &quota, rules, &fired_from(&alerts), NOW).is_empty());
-        assert!(due_alerts(&clock(), "Codex", &quota, RULES, &FiredAlerts::new(), NOW).is_empty());
+        assert_eq!(due_alerts(&clock(), "Codex", &quota, rules, &fired_from(&alerts), NOW), Vec::new());
+        assert_eq!(due_alerts(&clock(), "Codex", &quota, RULES, &FiredAlerts::new(), NOW), Vec::new());
 
         let cached = snapshot(vec![weekly(20.0, 12.0), session_window(95.0, 2.0), session_window(80.0, 2.5)]);
         let stale = AlertRules { stale: true, ..rules };

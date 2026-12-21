@@ -784,7 +784,7 @@ mod tests {
         assert_eq!(service.state().providers[1].retry_at, None);
         fake.take_calls();
         service.refresh(false);
-        assert!(fake.take_calls().is_empty());
+        assert_eq!(fake.take_calls(), Vec::<String>::new());
         service.refresh(true);
         assert!(fake.take_calls().contains(&"codex".to_owned()));
     }
@@ -802,7 +802,7 @@ mod tests {
         fake.take_calls();
         fake.advance(3_599_000.0);
         service.refresh(false);
-        assert!(fake.take_calls().is_empty());
+        assert_eq!(fake.take_calls(), Vec::<String>::new());
         service.refresh(true);
         assert_eq!(fake.take_calls(), ["claude_code"]);
     }

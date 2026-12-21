@@ -116,7 +116,7 @@ impl Deps for LiveDeps {
         match &result {
             Ok(_) => self.log.status(Level::Info, &topic, "ok"),
             Err(error) => {
-                let retry = error.retry_after_seconds.map(|s| format!(" retry_after={s}s")).unwrap_or_default();
+                let retry = error.retry_after_seconds.map_or_default(|s| format!(" retry_after={s}s"));
                 let status = format!("failed kind={:?}{retry}: {}", error.kind, error.message);
                 self.log.status(Level::Warn, &topic, &status);
             }

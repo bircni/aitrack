@@ -15,7 +15,7 @@ impl Version {
     pub fn parse(text: &str) -> Option<Self> {
         let (core, pre) = text.split_once('-').map_or((text, None), |(c, p)| (c, Some(p)));
         let parts: Vec<u64> = core.split('.').map(|part| part.parse().ok()).collect::<Option<_>>()?;
-        let pre: Vec<String> = pre.map(|p| p.split('.').map(str::to_owned).collect()).unwrap_or_default();
+        let pre: Vec<String> = pre.map_or_default(|p| p.split('.').map(str::to_owned).collect());
         if pre.iter().any(String::is_empty) {
             return None;
         }

@@ -75,7 +75,7 @@ fn lay_out(from: &Path, to: &Path, key: Option<&SecretKey>) -> Result<()> {
     let mut signed = Vec::new();
     for entry in entries {
         let path = entry.map_err(io(from))?.path();
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
         let dir = |kind: Installer| to.join(kind.dir());
         if path.extension().is_some_and(|e| e == "app") {
             let app = place(&path, &dir(Installer::AppArchive), &name)?;
@@ -98,7 +98,7 @@ fn lay_out(from: &Path, to: &Path, key: Option<&SecretKey>) -> Result<()> {
     let timestamp = jiff::Timestamp::now().as_second();
     for file in &signed {
         let data = std::fs::read(file).map_err(io(file))?;
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = file.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
         let sig = file.with_file_name(format!("{name}.sig"));
         std::fs::write(&sig, sign(key, &data, &name, timestamp)?).map_err(io(&sig))?;
         println!("Signed {}", file.display());

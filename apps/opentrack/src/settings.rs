@@ -304,7 +304,7 @@ pub fn normalize_settings(input: &Value) -> Settings {
         reset_display: pick(field("resetDisplay"), RESET_DISPLAYS, &d.reset_display),
         providers,
         launch_at_login: boolean(field("launchAtLogin"), d.launch_at_login),
-        global_shortcut: field("globalShortcut").and_then(Value::as_str).map(js::trim).unwrap_or_default().to_owned(),
+        global_shortcut: field("globalShortcut").and_then(Value::as_str).map_or_default(js::trim).to_owned(),
         notifications: boolean(field("notifications"), d.notifications),
         keep_open: boolean(field("keepOpen"), legacy_keep_open),
         compact: boolean(field("compact"), d.compact),

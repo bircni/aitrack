@@ -186,7 +186,7 @@ fn render_top(core: &Core, args: &TopArgs, view: &View) {
 }
 
 fn top_provider_name(by_provider: &IndexMap<String, u64>) -> String {
-    top_provider_key(by_provider).map(|k| provider_label(k).to_owned()).unwrap_or_default()
+    top_provider_key(by_provider).map_or_default(|k| provider_label(k).to_owned())
 }
 
 fn view(data: &ProviderData, args: &TopArgs, filter: &DateFilter) -> View {
