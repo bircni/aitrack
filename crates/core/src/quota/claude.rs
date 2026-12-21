@@ -374,9 +374,10 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let (missing, claude) = (home.path().join("missing"), home.path().join("claude"));
         run_claude_code(std::slice::from_ref(&missing), home.path()).unwrap_err();
-        // A link to a system program: running a script just written can fail with "text file busy".
-        std::os::unix::fs::symlink("/bin/mkdir", &claude).unwrap();
+        // The shell runs `auth` as a script; executing a script just written can fail with "text file busy".
+        std::os::unix::fs::symlink("/bin/sh", &claude).unwrap();
+        std::fs::write(home.path().join("auth"), r#": > "ran-$1""#).unwrap();
         run_claude_code(&[missing, claude], home.path()).unwrap();
-        assert!(home.path().join("auth").is_dir() && home.path().join("status").is_dir(), "ran `auth status` at home");
+        assert!(home.path().join("ran-status").exists(), "ran `auth status` at home");
     }
 }
