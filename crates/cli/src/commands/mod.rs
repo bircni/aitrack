@@ -8,6 +8,7 @@ pub mod machines;
 pub mod recompute;
 pub mod report;
 pub mod show;
+pub mod statusline;
 pub mod sync;
 pub mod top;
 pub mod usage;

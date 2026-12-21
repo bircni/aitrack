@@ -88,6 +88,13 @@ fn reports_read_local_logs_without_a_data_repo() {
         assert_eq!(document["command"], command, "{args:?}");
     }
     assert!(std::fs::read_to_string(csv).unwrap().lines().count() > 1);
+
+    // The fixture's usage is older than today, which then costs nothing.
+    let session = r#"{"cost":{"total_cost_usd":0.4249},"rate_limits":{"five_hour":{"used_percentage":23.5}}}"#;
+    for (input, line) in [(session, "$0.42 session · 5h 24%\n"), ("not json", "\n")] {
+        let output = aitrack(home.path()).arg("statusline").write_stdin(input).output().unwrap();
+        assert_eq!((output.status.code(), stdout(&output).as_str()), (Some(0), line), "{input}");
+    }
 }
 
 fn git(dir: &std::path::Path, args: &[&str]) {
