@@ -1,7 +1,8 @@
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{
     QuotaError, QuotaErrorKind, QuotaFormat, QuotaResult, QuotaSnapshot, QuotaValue, QuotaWindow, SESSION_SECONDS,
@@ -10,7 +11,7 @@ use super::{
 };
 use crate::Core;
 use crate::env::Env;
-use crate::http::Request;
+use crate::http::{HttpClient, Request};
 use crate::process::{Finished, RunError};
 use crate::readers::paths::claude_home_dirs;
 use crate::time::iso_millis;
@@ -24,13 +25,22 @@ const KEYCHAIN_ITEM_NOT_FOUND: i32 = 44;
 /// Every automatic retry of a blocked read puts the access prompt back on screen; a click still retries at once.
 const KEYCHAIN_BLOCKED_RETRY_SECONDS: u64 = 6 * 60 * 60;
 
+/// Where Claude Code itself renews its login, as its own binary names them.
+const CLAUDE_TOKEN_URL: &str = "https://platform.claude.com/v1/oauth/token";
+const CLAUDE_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+/// A refresh token the endpoint turned down stays turned down; asking every minute only adds requests.
+const RENEW_FAILED_RETRY_SECONDS: u64 = 15 * 60;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClaudeCredentials {
     pub access_token: String,
+    pub refresh_token: Option<String>,
     pub expires_at: Option<f64>,
     pub scopes: Option<Vec<String>>,
     pub subscription_type: Option<String>,
     pub rate_limit_tier: Option<String>,
+    /// The `.credentials.json` it came from; `None` for the Keychain, which is never written.
+    pub path: Option<PathBuf>,
 }
 
 pub fn parse_claude_credentials(text: &str) -> Option<ClaudeCredentials> {
@@ -38,6 +48,8 @@ pub fn parse_claude_credentials(text: &str) -> Option<ClaudeCredentials> {
     let oauth = record(record(Some(&document))?.get("claudeAiOauth"))?;
     Some(ClaudeCredentials {
         access_token: string_value(oauth.get("accessToken"))?,
+        refresh_token: string_value(oauth.get("refreshToken")),
+        path: None,
         expires_at: number_value(oauth.get("expiresAt")),
         scopes: oauth
             .get("scopes")
@@ -64,7 +76,9 @@ fn read_claude_credentials(
     keychain: impl FnOnce(&Env) -> Keychain,
 ) -> Result<Option<ClaudeCredentials>, QuotaError> {
     let files = claude_home_dirs(env, true).into_iter().filter_map(|dir| {
-        std::fs::read_to_string(dir.join(".credentials.json")).ok().as_deref().and_then(parse_claude_credentials)
+        let path = dir.join(".credentials.json");
+        let credentials = std::fs::read_to_string(&path).ok().as_deref().and_then(parse_claude_credentials)?;
+        Some(ClaudeCredentials { path: Some(path), ..credentials })
     });
     let mut latest: Option<ClaudeCredentials> = None;
     let mut newer = |credentials: ClaudeCredentials| {
@@ -227,12 +241,127 @@ pub fn map_claude_usage(
     }
 }
 
+#[derive(Debug, PartialEq)]
+struct RenewedLogin {
+    access_token: String,
+    /// Absent when the endpoint kept the old one.
+    refresh_token: Option<String>,
+    expires_at: i64,
+}
+
+fn parse_renewal(body: &Map<String, Value>, now_ms: i64) -> Option<RenewedLogin> {
+    let seconds = number_value(body.get("expires_in")).filter(|s| *s > 0.0)?;
+    #[expect(clippy::cast_possible_truncation, reason = "a token lifetime in milliseconds is far below i64::MAX")]
+    let lifetime_ms = (seconds * 1000.0).round() as i64;
+    Some(RenewedLogin {
+        access_token: string_value(body.get("access_token"))?,
+        refresh_token: string_value(body.get("refresh_token")),
+        expires_at: now_ms + lifetime_ms,
+    })
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".opentrack-backup");
+    PathBuf::from(name)
+}
+
+/// The file as it was before opentrack first wrote it, kept so a broken login can be put back by hand.
+fn back_up_once(path: &Path) -> std::io::Result<()> {
+    let backup = backup_path(path);
+    if backup.exists() {
+        return Ok(());
+    }
+    crate::fs::write_file_atomic(&backup, std::fs::read(path)?, Some(0o600))
+}
+
+/// Puts the new tokens into Claude Code's file in one rename, keeping every other field, and refuses when the
+/// file no longer holds the refresh token that was traded, which means Claude Code renewed it meanwhile.
+fn save_renewed_login(path: &Path, traded_refresh_token: &str, renewed: &RenewedLogin) -> std::io::Result<()> {
+    let invalid = |message: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, message.to_owned());
+    let mut document: Value =
+        serde_json::from_str(&std::fs::read_to_string(path)?).map_err(|_| invalid("the file is not JSON"))?;
+    let oauth = document
+        .get_mut("claudeAiOauth")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| invalid("the file has no claudeAiOauth"))?;
+    if oauth.get("refreshToken").and_then(Value::as_str).map(crate::js::trim) != Some(traded_refresh_token) {
+        return Err(invalid("Claude Code changed the login meanwhile"));
+    }
+    oauth.insert("accessToken".into(), renewed.access_token.clone().into());
+    if let Some(refresh_token) = &renewed.refresh_token {
+        oauth.insert("refreshToken".into(), refresh_token.clone().into());
+    }
+    oauth.insert("expiresAt".into(), renewed.expires_at.into());
+    let text = crate::js::stringify(&document);
+    crate::fs::write_file_atomic(path, &text, Some(0o600))?;
+    if std::fs::read_to_string(path)? != text {
+        return Err(invalid("the saved file reads back differently"));
+    }
+    Ok(())
+}
+
+/// An expired login from a file traded for a new one, as Claude Code itself does. A new token is used only once
+/// it is saved: the endpoint may retire the old refresh token, and Claude Code would then be signed out.
+fn renew_claude_login(
+    http: &dyn HttpClient,
+    credentials: ClaudeCredentials,
+    now_ms: i64,
+) -> Result<ClaudeCredentials, QuotaError> {
+    let (Some(refresh_token), Some(path)) = (credentials.refresh_token.clone(), credentials.path.clone()) else {
+        return Ok(credentials);
+    };
+    let failed = |reason: &str| QuotaError {
+        retry_after_seconds: Some(RENEW_FAILED_RETRY_SECONDS),
+        ..QuotaError::new(
+            QuotaErrorKind::Expired,
+            format!("Claude Code login expired and could not be renewed ({reason}). Open Claude Code to refresh it."),
+        )
+    };
+    back_up_once(&path).map_err(|e| failed(&format!("no backup could be made: {e}")))?;
+    let mut body =
+        json!({ "grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": CLAUDE_CLIENT_ID });
+    if let Some(scopes) = &credentials.scopes {
+        body["scope"] = scopes.join(" ").into();
+    }
+    let request = Request::post(CLAUDE_TOKEN_URL, Duration::ZERO, crate::js::stringify(&body).into_bytes())
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json");
+    let answer = request_json(http, "Claude", request, now_ms).map_err(|e| QuotaError {
+        retry_after_seconds: e.retry_after_seconds.or(Some(RENEW_FAILED_RETRY_SECONDS)),
+        ..failed(&e.message)
+    })?;
+    let renewed = parse_renewal(&answer, now_ms).ok_or_else(|| failed("unexpected answer"))?;
+    if let Err(error) = save_renewed_login(&path, &refresh_token, &renewed) {
+        // Claude Code may have renewed it at the same moment; its own save is then the one to use.
+        return std::fs::read_to_string(&path)
+            .ok()
+            .as_deref()
+            .and_then(parse_claude_credentials)
+            .filter(|saved| saved.access_token != credentials.access_token)
+            .filter(|saved| assert_not_expired(saved.expires_at, now_ms, "").is_ok())
+            .map(|saved| ClaudeCredentials { path: Some(path.clone()), ..saved })
+            .ok_or_else(|| failed(&format!("it could not be saved: {error}")));
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
+    )]
+    let expires_at = Some(renewed.expires_at as f64);
+    Ok(ClaudeCredentials {
+        access_token: renewed.access_token,
+        refresh_token: renewed.refresh_token.or(Some(refresh_token)),
+        expires_at,
+        ..credentials
+    })
+}
+
 /// # Errors
 ///
 /// When there is no usable login or the request fails.
-pub fn fetch_claude_quota(core: &Core, now: Timestamp) -> QuotaResult {
+pub fn fetch_claude_quota(core: &Core, now: Timestamp, renew: bool) -> QuotaResult {
     let now_ms = now.as_millisecond();
-    let credentials = read_claude_credentials(&core.env, now_ms, read_keychain)?.ok_or_else(|| {
+    let mut credentials = read_claude_credentials(&core.env, now_ms, read_keychain)?.ok_or_else(|| {
         QuotaError::new(QuotaErrorKind::NoCredentials, "No Claude Code login found. Run `claude` and sign in.")
     })?;
     if credentials.scopes.as_ref().is_some_and(|scopes| !scopes.iter().any(|s| s == "user:profile")) {
@@ -240,6 +369,9 @@ pub fn fetch_claude_quota(core: &Core, now: Timestamp) -> QuotaResult {
             QuotaErrorKind::NoCredentials,
             "This Claude Code login cannot read usage limits (missing user:profile scope).",
         ));
+    }
+    if renew && assert_not_expired(credentials.expires_at, now_ms, "").is_err() {
+        credentials = renew_claude_login(core.http.as_ref(), credentials, now_ms)?;
     }
     assert_not_expired(credentials.expires_at, now_ms, "Claude Code login expired. Open Claude Code to refresh it.")?;
     let request = Request::get(CLAUDE_USAGE_URL, Duration::ZERO)
@@ -266,6 +398,51 @@ mod tests {
         let env = Env::new(home.path(), [("", ""); 0]);
         let unasked = |_: &Env| unreachable!("a valid file needs no Keychain");
         assert_eq!(read_claude_credentials(&env, 2_000, unasked).unwrap().unwrap().access_token, "fresh");
+    }
+
+    struct Granted(std::sync::Mutex<Vec<Request>>, &'static str);
+
+    impl HttpClient for Granted {
+        fn send(&self, request: &Request) -> Result<crate::http::Response, crate::http::HttpError> {
+            self.0.lock().unwrap().push(request.clone());
+            Ok(crate::http::Response { status: 200, headers: Vec::new(), body: self.1.as_bytes().to_vec() })
+        }
+    }
+
+    #[test]
+    fn a_renewed_login_is_saved_with_every_other_field_and_a_backup_first() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".claude");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(".credentials.json");
+        let original = r#"{"claudeAiOauth":{"accessToken":"old","refreshToken":"r1","expiresAt":1000,"scopes":["user:profile","user:inference"],"subscriptionType":"pro"},"mcpOAuth":{"keep":true}}"#;
+        std::fs::write(&path, original).unwrap();
+        let env = Env::new(home.path(), [("", ""); 0]);
+        let expired = read_claude_credentials(&env, 2_000, |_| Keychain::Absent).unwrap().unwrap();
+        assert_eq!((expired.refresh_token.as_deref(), expired.path.as_deref()), (Some("r1"), Some(path.as_path())));
+
+        let http =
+            Granted(std::sync::Mutex::default(), r#"{"access_token":"new","refresh_token":"r2","expires_in":3600}"#);
+        let renewed = renew_claude_login(&http, expired.clone(), 2_000).unwrap();
+        assert_eq!((renewed.access_token.as_str(), renewed.expires_at), ("new", Some(3_602_000.0)));
+        let sent: Value = serde_json::from_slice(http.0.lock().unwrap()[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            json!({"grant_type":"refresh_token","refresh_token":"r1","client_id":CLAUDE_CLIENT_ID,"scope":"user:profile user:inference"})
+        );
+        assert_eq!(std::fs::read_to_string(backup_path(&path)).unwrap(), original);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved,
+            json!({"claudeAiOauth":{"accessToken":"new","refreshToken":"r2","expiresAt":3_602_000,"scopes":["user:profile","user:inference"],"subscriptionType":"pro"},"mcpOAuth":{"keep":true}})
+        );
+
+        // The file now holds r2, as if Claude Code renewed first: a grant traded with r1 is neither written nor used.
+        let late =
+            Granted(std::sync::Mutex::default(), r#"{"access_token":"late","refresh_token":"r3","expires_in":3600}"#);
+        assert_eq!(renew_claude_login(&late, expired, 2_000).unwrap().access_token, "new");
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap(), saved);
+        assert_eq!(std::fs::read_to_string(backup_path(&path)).unwrap(), original);
     }
 
     #[cfg(unix)]

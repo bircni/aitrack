@@ -64,6 +64,9 @@ pub struct Settings {
     /// Share the settings that mean the same on every machine through the aitrack data repo.
     #[serde(rename = "syncSettings", default, skip_serializing_if = "std::ops::Not::not")]
     pub sync: bool,
+    /// Renew an expired Claude Code login and save it back to Claude Code's credentials file.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub renew_claude_login: bool,
     /// When the shared settings last changed here or were taken from the repo, where the newest wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_at: Option<String>,
@@ -95,6 +98,7 @@ impl Default for Settings {
             alert_threshold: DEFAULT_ALERT_THRESHOLD,
             alert_unused: false,
             sync: false,
+            renew_claude_login: false,
             shared_at: None,
             release_notes: None,
         }
@@ -316,6 +320,7 @@ pub fn normalize_settings(input: &Value) -> Settings {
         alert_threshold: threshold(field("alertThreshold").and_then(Value::as_u64)),
         alert_unused: boolean(field("alertUnused"), d.alert_unused),
         sync,
+        renew_claude_login: boolean(field("renewClaudeLogin"), d.renew_claude_login),
         shared_at: updated_at(field("sharedAt").and_then(Value::as_str), sync),
         release_notes: notes_mark(field("releaseNotes")),
     }

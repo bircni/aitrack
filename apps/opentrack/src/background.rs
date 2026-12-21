@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use aitrack_core::data::types::MachineFile;
 use aitrack_core::env::Env;
 use aitrack_core::output::Level;
-use aitrack_core::quota::{fetch_quota, QuotaResult};
+use aitrack_core::quota::{fetch_quota_with, QuotaOptions, QuotaResult};
 use aitrack_core::sync::{sync_data, SyncOptions};
 use aitrack_core::time::Clock;
 use aitrack_core::Core;
@@ -111,7 +111,8 @@ impl LiveDeps {
 
 impl Deps for LiveDeps {
     fn fetch_quota(&self, provider: &str) -> QuotaResult {
-        let result = fetch_quota(&self.core(), provider);
+        let options = QuotaOptions { renew_claude_login: self.settings.locked().renew_claude_login };
+        let result = fetch_quota_with(&self.core(), provider, options);
         let topic = format!("quota provider={provider}");
         match &result {
             Ok(_) => self.log.status(Level::Info, &topic, "ok"),
