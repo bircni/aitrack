@@ -13,6 +13,14 @@ publish = false
 [workspace.dependencies]
 aitrack-core = { path = "crates/core" }
 aitrack-pricing = { path = "crates/pricing" }
+base64 = "0.23.1"
+getrandom = "0.4.4"
+indexmap = "2.15.0"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.11.3"
+tempfile = "3.27.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

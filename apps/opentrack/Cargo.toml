@@ -17,24 +17,24 @@ path = "src/main.rs"
 aitrack-core.workspace = true
 auto-launch = "0.6.1"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
-getrandom = "0.4.4"
+getrandom.workspace = true
 global-hotkey = "0.11.0"
-indexmap = "2.15.0"
-jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+indexmap.workspace = true
+jiff.workspace = true
 notify-rust = "4.19.1"
 open = "5.4.5"
 pollster = "1.0.3"
 raw-window-handle = "0.6.2"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
+serde.workspace = true
+serde_json.workspace = true
 tray-icon = "0.28.0"
 winit = { version = "0.30.13", default-features = false }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
-sha2 = "0.11.3"
-tempfile = "3.27.0"
+sha2.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

@@ -19,26 +19,26 @@ render = ["dep:ab_glyph", "dep:png", "dep:tiny-skia"]
 ab_glyph = { version = "0.2.33", optional = true }
 aes-gcm = "0.11.1"
 aitrack-pricing.workspace = true
-base64 = "0.23.1"
+base64.workspace = true
 gethostname = "1.1.0"
-getrandom = "0.4.4"
-indexmap = { version = "2.15.0", features = ["serde"] }
-jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated", "serde"] }
+getrandom.workspace = true
+indexmap = { workspace = true, features = ["serde"] }
+jiff = { workspace = true, features = ["tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated", "serde"] }
 memchr = "2.8.4"
 minisign-verify = "0.3.2"
 png = { version = "0.18.1", optional = true }
 regex-lite = "0.1.9"
 ryu = "1.0.23"
 scrypt = { version = "0.12.0", default-features = false }
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
-sha2 = "0.11.3"
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
 thiserror = "2.0.21"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"], optional = true }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
 # Hosts disagree on pre-1900 offsets (Debian builds with backzone), so goldens use jiff's own copy.
-jiff = { version = "1.1.1", default-features = false, features = ["tzdb-bundle-always"] }
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 proptest = "1.12.0"
-tempfile = "3.27.0"
+tempfile.workspace = true
