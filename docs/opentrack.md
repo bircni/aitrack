@@ -83,11 +83,12 @@ opentrack reuses the logins your tools already saved and, unless **Renew Claude 
 | Codex       | `$CODEX_HOME/auth.json`, `~/.codex/auth.json`   | `GET https://chatgpt.com/backend-api/wham/usage` |
 
 Tokens are not refreshed by default: when one expires, the provider shows a message until you
-next use that tool. **Renew Claude login** in General (off by default) trades an expired Claude Code login from
-`.credentials.json` for a new one at `https://platform.claude.com/v1/oauth/token`, as Claude Code does, and
-saves it back into that file in one rename, keeping its other fields. The file is first copied once
-to `.credentials.json.opentrack-backup`, and the new token is used only once it is saved. The macOS
-Keychain is not written. When Claude Code left more than one login behind, such as an old file beside the
+next use that tool. **Renew Claude login** in General (off by default) trades an expired Claude Code login for a new one at
+`https://platform.claude.com/v1/oauth/token`, as Claude Code does, and saves it back where it was read,
+keeping its other fields: `.credentials.json` in one rename, after a one-time copy to
+`.credentials.json.opentrack-backup`; or on macOS the `Claude Code-credentials` Keychain item, updated in
+place after a one-time copy to a `Claude Code-credentials (opentrack backup)` item. The new token is used
+only once it reads back as saved. When Claude Code left more than one login behind, such as an old file beside the
 Keychain item, the one that is still valid is used. When the macOS Keychain prompt is denied or goes unanswered, opentrack asks again only on Retry or Refresh, or after six hours. Codex limits need a ChatGPT login; an API-key-only Codex setup shows none.
 
 Usage history comes from the local Claude/Codex logs. A provider turned off in Settings is neither
