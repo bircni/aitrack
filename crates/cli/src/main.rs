@@ -51,6 +51,8 @@ enum Command {
     Show(commands::show::ShowArgs),
     /// Show usage broken down by provider and model over a fixed time window
     Usage(commands::usage::UsageArgs),
+    /// Print a status line for Claude Code: session and today's cost, and the limits used
+    Statusline,
     /// Export an itemized usage receipt for a window (default: month, the rolling 30 days) as PDF or CSV
     Export(commands::export::ExportArgs),
     /// Show top days, models or projects by tokens or cost, merging local usage with already-synced machine data
@@ -106,7 +108,9 @@ fn core(json: bool) -> Core {
 }
 
 fn run(command: Command) -> (Option<&'static str>, Outcome) {
-    use commands::{config, doctor, export, init, install_opentrack, machines, recompute, show, sync, top, usage};
+    use commands::{
+        config, doctor, export, init, install_opentrack, machines, recompute, show, statusline, sync, top, usage,
+    };
     match command {
         Command::Init(args) => (None, init::run(&core(false), &args)),
         Command::Sync(args) => (args.json.then_some("sync"), sync::run(&core(args.json), &args)),
@@ -114,6 +118,10 @@ fn run(command: Command) -> (Option<&'static str>, Outcome) {
         Command::Usage(args) => {
             let json = args.json();
             (json.then_some("usage"), usage::run(&core(json), &args))
+        }
+        Command::Statusline => {
+            statusline::run(&core(true));
+            (None, Ok(ExitCode::SUCCESS))
         }
         Command::Export(args) => (args.json.then_some("export"), export::run(&core(args.json), &args)),
         Command::Top(args) => (args.json.then_some("top"), top::run(&core(args.json), &args)),

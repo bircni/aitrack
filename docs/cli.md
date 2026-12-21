@@ -79,6 +79,7 @@ Run `aitrack init` once per machine with the **same** repo URL, choose a unique,
 | `aitrack sync`                         | Read local data, write it to the cloned repo, and push (`--dry-run` previews, `--verify` fails if commits remain unpushed, `--json` for scripts)                                                                                                                |
 | `aitrack show`                         | Merge all sources and render a heatmap PNG (add `--tui` for a terminal table)                                                                                                                                                                                   |
 | `aitrack usage <window>`               | Usage by provider and model for a rolling, calendar, or custom window (`--watch [seconds]` redraws it in place)                                                                                                                                                 |
+| `aitrack statusline` | Print a status line for Claude Code: what this session and today cost, and how much of the 5-hour and weekly limits is used |
 | `aitrack export [window] [...]`        | Export the same windows as an itemized PDF, or `--csv` (defaults to `month`)                                                                                                                                                                                    |
 | `aitrack top [days\|models\|projects]` | Rank busiest days, most-used models or projects by cost (or `--sort tokens`)                                                                                                                                                                                    |
 | `aitrack machines`                     | Per-machine totals, timezone, and last sync time, marked `(stale)` after three days without a sync and `not synced` before the first one, including before `init` (this machine includes fresh local logs; costs match `usage`, and a known zero shows `$0.00`) |
@@ -110,6 +111,14 @@ Run `aitrack init` once per machine with the **same** repo URL, choose a unique,
 An empty result keeps these keys at their empty values and adds `message`: `show` has `path: null`, or `providers: []` and `total: null` with `--tui`; `export` has `path: null`, `rowCount: 0` and `windowLabel` (`null` when there is no usage at all); `machines` has `machines: []`; `usage --compare` has `comparison: null`.
 
 `aitrack usage <window> --short` prints one line (`$12.34 · 44.7M tokens`, nothing for an empty window) for status bars and prompts. `--json` wins over it, and it wins over `--compare`; either way a note on stderr says which flag was ignored.
+
+`aitrack statusline` reads the JSON Claude Code pipes to its status line and prints `$0.42 session · $12.34 today · 5h 24% · 7d 41%`. Add it to `~/.claude/settings.json`:
+
+```json
+{ "statusLine": { "type": "command", "command": "aitrack statusline" } }
+```
+
+The session cost and the limits are Claude Code's own numbers; limits show only on a Claude subscription, after the first reply. Today's cost is the one `aitrack usage today` reports, with every synced machine and provider. What is not known is left out.
 
 **Exit codes:**
 
