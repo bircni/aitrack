@@ -16,16 +16,6 @@ pub fn strong(value: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(value).font(FontId::new(size, bold())).color(color)
 }
 
-/// A figure, in the fixed-width face the heatmap and the terminal set numbers in.
-pub fn mono(value: impl Into<String>, size: f32, color: Color32) -> RichText {
-    RichText::new(value).font(FontId::new(size, FontFamily::Monospace)).color(color)
-}
-
-/// A small spaced-out capital label, as over the heatmap's stats.
-pub fn caps(value: &str, color: Color32) -> RichText {
-    strong(value.to_uppercase(), 10.0, color).extra_letter_spacing(0.7)
-}
-
 /// A block of the popup under a rule; the popup is flat, so rules and not cards part its blocks.
 pub fn section<R>(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, palette.rule));
@@ -38,60 +28,50 @@ pub fn section<R>(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui) -> R
         .inner
 }
 
-/// A row of `count` heatmap cells across the available width, coloured by `color`; `mark` outlines one.
-pub fn cells(
+/// A track filled from the left by `parts`, each a share of the width and its colour; `mark` is a tick on it.
+pub fn bar(
     ui: &mut Ui,
     palette: &Palette,
-    (count, height): (usize, f32),
-    color: impl Fn(usize) -> Color32,
-    mark: Option<usize>,
+    height: f32,
+    parts: impl IntoIterator<Item = (f32, Color32)>,
+    mark: Option<f32>,
 ) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-    #[expect(clippy::cast_precision_loss, reason = "a few dozen cells")]
-    let (slots, gaps) = (count.max(1) as f32, count.saturating_sub(1) as f32);
-    let width = (rect.width() - 2.0 * gaps) / slots;
-    let radius = CornerRadius::same(if height > 6.0 { 2 } else { 1 });
-    for index in 0..count {
-        #[expect(clippy::cast_precision_loss, reason = "a few dozen cells")]
-        let left = rect.left() + index as f32 * (width + 2.0);
-        let cell = Rect::from_min_size(egui::pos2(left, rect.top()), Vec2::new(width, height));
-        ui.painter().rect_filled(cell, radius, color(index));
-        if mark == Some(index) {
-            ui.painter().rect_stroke(cell, radius, Stroke::new(1.5, palette.ink), StrokeKind::Outside);
-        }
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "half of a few points")]
+    let radius = CornerRadius::same((height / 2.0) as u8);
+    let painter = ui.painter();
+    painter.rect_filled(rect, radius, palette.track);
+    // Longest first, so each part's round end lies on the one after it.
+    let mut end = 0.0;
+    let ends: Vec<(f32, Color32)> = parts
+        .into_iter()
+        .map(|(share, color)| {
+            end += share;
+            (end, color)
+        })
+        .collect();
+    for (end, color) in ends.into_iter().rev().filter(|(end, _)| *end > 0.0) {
+        let width = (rect.width() * end.min(1.0)).max(height); // Never too short to see.
+        painter.rect_filled(Rect::from_min_size(rect.min, Vec2::new(width, height)), radius, color);
+    }
+    if let Some(mark) = mark {
+        let x = egui::lerp((rect.left() + 1.0)..=(rect.right() - 1.0), mark.clamp(0.0, 1.0));
+        let tick = Rect::from_center_size(egui::pos2(x, rect.center().y), Vec2::new(2.0, height + 6.0));
+        painter.rect_filled(tick.expand2(Vec2::new(1.5, 0.0)), CornerRadius::ZERO, palette.surface);
+        painter.rect_filled(tick, CornerRadius::same(1), palette.ink2);
     }
     response
 }
 
-/// The colour of cell `index` when the first `filled` of a row are lit along `ramp`, dim to bright.
-pub fn ramp_cell(palette: &Palette, ramp: [Color32; 4], filled: usize, index: usize) -> Color32 {
-    if index >= filled {
-        return palette.track;
-    }
-    ramp[(index * 4 / filled.max(1)).min(3)]
-}
-
-/// How many of `count` cells a share of 0 to 1 lights.
-pub fn lit_cells(share: f32, count: usize) -> usize {
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a share of a few dozen cells, clamped to them first"
-    )]
-    let lit = (share.clamp(0.0, 1.0) * count as f32).round() as usize;
-    lit
-}
-
-/// Capital text tabs with a rule under the chosen one.
-pub fn caps_tabs<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, options: &[(T, &str)]) -> bool {
+/// Text tabs with a rule under the chosen one.
+pub fn tabs<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, options: &[(T, &str)]) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;
         for (option, label) in options {
             let selected = *value == *option;
             let color = if selected { palette.ink } else { palette.ink2 };
-            let galley = egui::WidgetText::from(caps(label, color)).into_galley(
+            let galley = egui::WidgetText::from(strong(*label, 13.0, color)).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
                 f32::INFINITY,
@@ -111,28 +91,6 @@ pub fn caps_tabs<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mu
         }
     });
     changed
-}
-
-/// The app icon's ring, filled to `share`, with `label` in its middle.
-pub fn ring(ui: &mut Ui, palette: &Palette, share: f32, color: Color32, label: &str) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
-    let (center, radius) = (rect.center(), 29.0);
-    ui.painter().circle_stroke(center, radius, Stroke::new(8.0, palette.track));
-    let steps = 96_u16;
-    let end = lit_cells(share, usize::from(steps));
-    if end > 0 {
-        let points: Vec<egui::Pos2> = (0..=end)
-            .map(|step| {
-                #[expect(clippy::cast_precision_loss, reason = "at most 96 steps")]
-                let turn = step as f32 / f32::from(steps) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-                center + Vec2::angled(turn) * radius
-            })
-            .collect();
-        ui.painter().add(egui::Shape::line(points, Stroke::new(8.0, color)));
-    }
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::new(16.0, FontFamily::Monospace), palette.ink);
-    ui.painter().galley(center - galley.size() / 2.0, galley, palette.ink);
-    response
 }
 
 fn banner_frame(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
