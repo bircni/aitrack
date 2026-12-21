@@ -133,7 +133,7 @@ fn get(core: &Core, key: &str, json: bool) -> Outcome {
     if json {
         print_json_command("config", json!({ "action": "get", "key": key, "value": value }));
     } else {
-        core.output.info(&value.map(|v| plain(&v)).unwrap_or_default());
+        core.output.info(&value.map_or_default(|v| plain(&v)));
     }
     Ok(ExitCode::SUCCESS)
 }

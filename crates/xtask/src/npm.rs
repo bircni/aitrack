@@ -273,7 +273,7 @@ case "$2" in */"{fail}"-*) exit 1 ;; esac
 
             let (result, calls) = run("1.2.3", "", "", false);
             assert!(result.unwrap_err().starts_with("Missing tarball: ./packs/"));
-            assert!(calls.is_empty());
+            assert_eq!(calls, Vec::<String>::new());
         }
     }
 

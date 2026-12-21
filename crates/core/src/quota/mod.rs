@@ -230,7 +230,7 @@ pub fn title_case(value: &str) -> String {
         .filter(|w| !w.is_empty())
         .map(|w| {
             let mut chars = w.chars();
-            chars.next().map(|f| f.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+            chars.next().map_or_default(|f| f.to_uppercase().chain(chars).collect::<String>())
         })
         .collect::<Vec<_>>()
         .join(" ")

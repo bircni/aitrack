@@ -35,7 +35,7 @@ pub fn reconcile(core: &Core, settings: &mut Settings, push: bool) -> Result<(),
         }
         let updated_at = settings.shared_time().unwrap_or_else(|| core.clock.now());
         settings.shared_at = Some(iso_millis(updated_at));
-        let mut merged = shared.map(|shared| shared.settings).unwrap_or_default();
+        let mut merged = shared.map_or_default(|shared| shared.settings);
         merged.extend(settings.shared());
         write_shared_settings(core, updated_at, &merged, encrypt)?;
         let git = guard.git().clone().with_timeout(Some(GIT_TIMEOUT));

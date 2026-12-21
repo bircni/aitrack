@@ -1,5 +1,7 @@
 //! The tray icon and its menu. Linux's tray runs on its own GTK loop; elsewhere it lives on the UI thread.
 
+use std::sync::Arc;
+
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -14,7 +16,7 @@ use crate::ui::Screen;
 
 fn listen(bus: &Bus) {
     let menu_bus = bus.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         crate::platform::before_tray_menu();
         match event.id.0.as_str() {
             "open" => menu_bus.send(Msg::Show(Screen::Dashboard)),
@@ -23,7 +25,7 @@ fn listen(bus: &Bus) {
             "quit" => menu_bus.send(Msg::Quit),
             _ => {}
         }
-    }));
+    })));
     let click_bus = bus.clone();
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event

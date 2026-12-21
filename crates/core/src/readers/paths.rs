@@ -155,8 +155,8 @@ mod tests {
             expected.rotate_left(1); // Upper-cased, `_` sorts after the letters.
         }
         assert_eq!(names, expected);
-        assert!(list_jsonl_files(&root.join("missing")).unwrap().is_empty());
-        assert!(list_jsonl_files(&root.join("b.jsonl")).unwrap().is_empty());
+        assert_eq!(list_jsonl_files(&root.join("missing")).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(list_jsonl_files(&root.join("b.jsonl")).unwrap(), Vec::<PathBuf>::new());
         let overlapping = [root.to_owned(), root.join("a"), root.join("a")];
         assert_eq!(list_unique_source_files(&overlapping).unwrap().len(), 6);
     }

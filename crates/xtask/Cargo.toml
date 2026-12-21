@@ -13,11 +13,11 @@ workspace = true
 
 [dependencies]
 aitrack-core.workspace = true
-base64 = "0.23.1"
-jiff = { version = "1.1.0", default-features = false, features = ["std"] }
-minisign = "0.10.0"
-serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.11.1"
-flate2 = "1.1.10"
-tar = { version = "0.4.46", default-features = false }
-tempfile = "3.27.0"
+base64.workspace = true
+jiff.workspace = true
+minisign = "0.11.0"
+serde_json.workspace = true
+sha2.workspace = true
+flate2 = "1.1.11"
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true

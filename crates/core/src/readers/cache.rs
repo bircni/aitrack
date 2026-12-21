@@ -186,7 +186,7 @@ impl ParseCache {
     #[must_use]
     pub fn open(context: &CacheContext, name: &str) -> Self {
         let path = context.dir.as_ref().map(|dir| dir.join(context.file_name(name)));
-        let previous = path.as_deref().map(|p| read_cache_file(p, &context.timezone)).unwrap_or_default();
+        let previous = path.as_deref().map_or_default(|p| read_cache_file(p, &context.timezone));
         Self {
             path,
             name: name.to_owned(),

@@ -295,7 +295,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "test values are sums of small integers and halves, exact in f64")]
     fn builds_every_period_and_the_daily_series_empty_where_a_provider_has_nothing() {
         let sonnet = "claude-sonnet-4-6";
         let data = vec![
@@ -336,7 +335,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "test values are sums of small integers and halves, exact in f64")]
     fn groups_usage_by_project_and_adds_the_remainder_up_to_the_provider_totals() {
         let mut attributed = day(100, 50, 1.5, "claude-sonnet-4-6");
         attributed.by_project = Some(IndexMap::from([("acme/widget".to_owned(), counts(90, 0, 1.0))]));
@@ -357,7 +355,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "test values are sums of small integers and halves, exact in f64")]
     fn splits_usage_per_machine() {
         let desk = vec![
             ("claude_code", vec![("2026-06-15", day(100, 50, 1.5, "claude-sonnet-4-6"))]),
