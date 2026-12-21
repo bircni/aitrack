@@ -30,7 +30,7 @@ pub fn show(ui: &mut Ui, view: &mut View, frame: &mut Frame<'_>) {
             }
         });
     }
-    EguiFrame::new().outer_margin(Margin { left: 24, right: 12, top: 0, bottom: 16 }).show(ui, |ui| {
+    EguiFrame::new().outer_margin(Margin { left: 16, right: 16, top: 0, bottom: 16 }).show(ui, |ui| {
         if link(ui, &palette, "Full release notes", true).clicked() {
             frame.act(Action::OpenReleaseNotes);
         }

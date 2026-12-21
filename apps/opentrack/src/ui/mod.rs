@@ -154,6 +154,8 @@ pub struct View {
     pub tab: Tab,
     pub by: By,
     pub open_row: Option<String>,
+    /// Whether the open breakdown lists every row.
+    pub show_all: bool,
     pub shortcut: Option<String>,
     /// The settings sections unfolded, by title.
     pub open_settings: std::collections::BTreeSet<&'static str>,
@@ -172,6 +174,7 @@ impl Default for View {
             tab: Tab::Limits,
             by: By::Model,
             open_row: None,
+            show_all: false,
             shortcut: None,
             open_settings: std::collections::BTreeSet::new(),
             scroll_to_top: false,

@@ -44,11 +44,11 @@ pub const LIGHT: Palette = Palette {
     ink3: hex(0x006a_6d76),
     rule: hex(0x00ec_ecef),
     track: hex(0x00e4_e4e8),
-    meter: hex(0x002a_2a2f),
+    meter: hex(0x004a_4d57),
     warn: hex(0x00b9_7800),
-    crit: hex(0x00d8_432f),
+    crit: hex(0x00d3_2f3a),
     warn_text: hex(0x0094_6000),
-    crit_text: hex(0x00c2_3a27),
+    crit_text: hex(0x00bd_2733),
     ok: hex(0x0027_876d),
     focus: hex(0x002f_6fe4),
     edge: Color32::from_rgba_premultiplied(0, 0, 0, 20),
@@ -65,11 +65,11 @@ pub const DARK: Palette = Palette {
     ink3: hex(0x008b_949e),
     rule: hex(0x0021_262d),
     track: hex(0x001e_232b),
-    meter: hex(0x00e9_e9ec),
+    meter: hex(0x00c3_cad3),
     warn: hex(0x00f5_b945),
-    crit: hex(0x00ff_7a66),
+    crit: hex(0x00ff_5c5c),
     warn_text: hex(0x00f5_b945),
-    crit_text: hex(0x00ff_7a66),
+    crit_text: hex(0x00ff_6b6b),
     ok: hex(0x0065_c3a3),
     focus: hex(0x008a_b4ff),
     edge: Color32::from_rgba_premultiplied(18, 18, 18, 18),
@@ -91,13 +91,12 @@ impl Palette {
         [1, 2, 3, 4].map(|level| u32::from_str_radix(cells[level].trim_start_matches('#'), 16).map_or(self.meter, hex))
     }
 
-    /// The ramp a row of cells lights along: the provider's while calm, the warning's when not.
-    pub fn tone_ramp(&self, tone: Tone, provider: &str) -> [Color32; 4] {
-        let shades = |color: Color32| [0.3, 0.55, 0.8, 1.0].map(|share| Self::mix(color, share, self.track));
+    /// A limit's bar: colour only once it needs attention, as Claude's orange would read as a warning.
+    pub const fn tone_fill(&self, tone: Tone) -> Color32 {
         match tone {
-            Tone::Neutral | Tone::Calm => self.ramp(provider),
-            Tone::Warn => shades(self.warn),
-            Tone::Crit => shades(self.crit),
+            Tone::Warn => self.warn,
+            Tone::Crit => self.crit,
+            Tone::Neutral | Tone::Calm => self.meter,
         }
     }
 

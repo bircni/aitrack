@@ -1,7 +1,7 @@
-//! The Usage tab: the total, the heatmap with its streaks, and one breakdown by model, project or machine.
+//! The Usage tab: the total, one breakdown by model, project or machine, and the heatmap with its streaks.
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame as EguiFrame, Layout, Margin, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2,
+    self, Align, Color32, CornerRadius, Frame as EguiFrame, Layout, Margin, Pos2, Rect, Role, Sense, Ui, Vec2,
     WidgetInfo,
 };
 
@@ -14,19 +14,19 @@ use super::format::{
 };
 use super::icons::{paint_glyph, Glyph};
 use super::theme::Palette;
-use super::widgets::{
-    banner, caps, caps_tabs, cells, empty, fixed, lit_cells, mono, section, segmented, spread, strong, text,
-};
+use super::widgets::{banner, bar, empty, fixed, link, section, segmented, spread, strong, tabs, text};
 use super::{retry_banner, Action, By, Frame, Model, View};
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
 
-/// The cells of a row's share strip.
-const SHARE_CELLS: usize = 24;
+/// The models or projects listed before the rest are asked for.
+const SHORT_LIST: usize = 5;
 
 pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>, availability: Availability) {
     let palette = frame.palette;
     let state = model.state;
-    ui.add_space(10.0);
+    if availability == Availability::Empty || state.usage_error.is_some() {
+        ui.add_space(10.0);
+    }
     if availability == Availability::Empty {
         let labels: Vec<&str> = state.providers.iter().map(|p| p.label.as_str()).collect();
         banner(ui, &palette, |ui| {
@@ -49,12 +49,15 @@ pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<
     section(ui, &palette, |ui| {
         ui.spacing_mut().item_spacing.y = 12.0;
         total(ui, view, model, &palette);
+    });
+    breakdown(ui, view, model, frame);
+    section(ui, &palette, |ui| {
+        ui.spacing_mut().item_spacing.y = 12.0;
         let daily = combined_daily(state.providers.iter().map(|p| p.usage.as_ref()), GRID_WEEKS * 7);
         let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period));
         heatmap(ui, &palette, &grid);
         stats(ui, &palette, &grid);
     });
-    breakdown(ui, view, model, frame);
 }
 
 /// The period's estimated cost, and the switch every number on the tab follows.
@@ -64,9 +67,9 @@ fn total(ui: &mut Ui, view: &mut View, model: &Model<'_>, palette: &Palette) {
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::BOTTOM), |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let figure = if is_priced(&spend) { format_cost(spend.cost_usd) } else { "—".into() };
-        ui.label(mono(figure, 26.0, palette.ink));
+        ui.label(strong(figure, 26.0, palette.ink));
         let kind = if spend.has_cost && spend.has_unpriced_tokens { "partial est." } else { "est." };
-        ui.label(text(format!("{kind} · {} tokens", format_tokens(spend.tokens)), 11.0, palette.ink2));
+        ui.label(text(format!("{kind} · {} tokens", format_tokens(spend.tokens)), 12.0, palette.ink2));
     });
     let options: Vec<(Period, &str)> = Period::ALL.iter().map(|period| (*period, period.label())).collect();
     segmented(ui, palette, &mut view.period, &options);
@@ -140,7 +143,7 @@ fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
     ui.columns(3, |columns| {
         for (column, (label, value, note)) in columns.iter_mut().zip(figures) {
             column.spacing_mut().item_spacing.y = 3.0;
-            column.label(caps(label, palette.ink2));
+            column.label(text(label, 11.0, palette.ink2));
             column.label(strong(value, 13.0, palette.ink));
             if !note.is_empty() {
                 column.label(text(note, 11.0, palette.ink2));
@@ -156,13 +159,14 @@ fn breakdown(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>)
         view.by = By::Model;
     }
     section(ui, &palette, |ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().item_spacing.y = 10.0;
         let mut options = vec![(By::Model, "By model"), (By::Project, "By project")];
         if machines > 0 {
             options.push((By::Machine, "By machine"));
         }
-        if caps_tabs(ui, &palette, &mut view.by, &options) {
+        if tabs(ui, &palette, &mut view.by, &options) {
             view.open_row = None;
+            view.show_all = false;
         }
         match view.by {
             By::Model => models(ui, view, model, frame),
@@ -180,20 +184,13 @@ fn span(period: Period) -> String {
     }
 }
 
-/// The line between two rows of a breakdown.
-fn rule(ui: &mut Ui, palette: &Palette) {
-    ui.add_space(2.0);
-    ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, palette.rule));
-    ui.add_space(4.0);
-}
-
 enum Lead<'a> {
     None,
     Provider(&'a str),
     Glyph(Glyph, Color32),
 }
 
-/// A breakdown row's first line: what it is and what it cost. An `id` makes it open and close.
+/// A breakdown row: what it is, its share of the whole and what it cost. An `id` makes it open and close.
 struct Head<'a> {
     id: Option<&'a str>,
     lead: Lead<'a>,
@@ -202,7 +199,14 @@ struct Head<'a> {
     spend: &'a Spend,
 }
 
-fn head(ui: &mut Ui, view: &mut View, frame: &Frame<'_>, head: &Head<'_>) -> bool {
+fn head<'a>(
+    ui: &mut Ui,
+    view: &mut View,
+    frame: &Frame<'_>,
+    basis: &ShareBasis,
+    head: &Head<'_>,
+    parts: impl Iterator<Item = (&'a str, Spend)>,
+) -> bool {
     let palette = frame.palette;
     let open = head.id.is_some_and(|id| view.open_row.as_deref() == Some(id));
     let row = ui.horizontal(|ui| {
@@ -219,7 +223,7 @@ fn head(ui: &mut Ui, view: &mut View, frame: &Frame<'_>, head: &Head<'_>) -> boo
             if let Some(id) = head.id {
                 chevron(ui, &palette, id, open);
             }
-            ui.label(mono(spend_label(head.spend), 12.0, palette.ink));
+            share(ui, &palette, basis, head.spend, parts);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let color = if head.muted { palette.ink2 } else { palette.ink };
                 ui.add(egui::Label::new(text(head.name, 13.0, color)).truncate()).on_hover_text(head.name);
@@ -245,7 +249,7 @@ fn chevron(ui: &mut Ui, palette: &Palette, id: &str, open: bool) {
     paint_glyph(ui.painter(), rect, Glyph::ChevronDown, palette.ink2, openness * std::f32::consts::PI);
 }
 
-/// The row's share of the whole as cells, each in the colour of the provider it belongs to, with its tokens.
+/// The row's cost, or its tokens when unpriced, after its share as a bar in the colours of its providers.
 fn share<'a>(
     ui: &mut Ui,
     palette: &Palette,
@@ -253,37 +257,39 @@ fn share<'a>(
     spend: &Spend,
     parts: impl Iterator<Item = (&'a str, Spend)>,
 ) {
-    let tokens = format_tokens(spend.tokens);
-    let shown = basis.total > 0.0 && basis.measure(spend) > 0.0;
-    let percent = format_percent(if shown { basis.measure(spend) / basis.total } else { 0.0 });
-    let reading = if shown { format!("{percent} · {tokens}") } else { format!("{tokens} tokens") };
-    let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            fixed(ui, 96.0, Align::Max, text(reading, 11.0, palette.ink2));
-            if shown {
-                #[expect(clippy::cast_possible_truncation, reason = "a share of at most 1, drawn in f32")]
-                let of_all = |part: &Spend| (basis.measure(part) / basis.total) as f32;
-                // A share too small for a cell still gets one, so the row never reads as nothing.
-                let colors: Vec<Color32> = parts
-                    .flat_map(|(key, part)| {
-                        let lit = lit_cells(of_all(&part), SHARE_CELLS).max(1);
-                        std::iter::repeat_n(palette.ramp(key)[2], lit)
-                    })
-                    .collect();
-                cells(
-                    ui,
-                    palette,
-                    (SHARE_CELLS, 5.0),
-                    |index| colors.get(index).copied().unwrap_or(palette.track),
-                    None,
-                );
-            }
-        });
-    });
-    if shown {
-        let what = if basis.by_cost { "cost" } else { "tokens" };
-        row.response.on_hover_text(format!("{percent} of {what}"));
+    let tokens = format!("{} tokens", format_tokens(spend.tokens));
+    let figure = if is_priced(spend) { spend_label(spend) } else { tokens.clone() };
+    fixed(ui, 76.0, Align::Max, strong(figure, 12.0, palette.ink));
+    if basis.total <= 0.0 || basis.measure(spend) <= 0.0 {
+        ui.add_space(48.0 + ui.spacing().item_spacing.x);
+        return;
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "a share of at most 1, drawn in f32")]
+    let of_all = |part: &Spend| (basis.measure(part) / basis.total) as f32;
+    let what = if basis.by_cost { "cost" } else { "tokens" };
+    let reading = format!("{} of {what} · {tokens}", format_percent(basis.measure(spend) / basis.total));
+    let size = Vec2::new(48.0, 5.0);
+    let parts = parts.map(|(key, part)| (of_all(&part), palette.ramp(key)[2]));
+    let response = ui.allocate_ui(size, |ui| bar(ui, palette, size.y, parts, None)).inner;
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, &reading));
+    response.on_hover_text(reading);
+}
+
+/// Offers what a short list leaves out.
+fn more(ui: &mut Ui, view: &mut View, palette: &Palette, count: usize) {
+    if count > SHORT_LIST
+        && !view.show_all
+        && link(ui, palette, &format!("Show {} more", count - SHORT_LIST), true).clicked()
+    {
+        view.show_all = true;
+    }
+}
+
+const fn listed(view: &View) -> usize {
+    if view.show_all {
+        usize::MAX
+    } else {
+        SHORT_LIST
     }
 }
 
@@ -329,11 +335,11 @@ fn models(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
         return;
     }
     let basis = ShareBasis::new(rows.iter().map(|row| &row.2));
-    for (key, usage, spend) in &rows {
-        rule(ui, &palette);
-        head(ui, view, frame, &Head { id: None, lead: Lead::Provider(key), name: &usage.model, muted: false, spend });
-        share(ui, &palette, &basis, spend, std::iter::once((*key, *spend)));
+    for (key, usage, spend) in rows.iter().take(listed(view)) {
+        let row = Head { id: None, lead: Lead::Provider(key), name: &usage.model, muted: false, spend };
+        head(ui, view, frame, &basis, &row, std::iter::once((*key, *spend)));
     }
+    more(ui, view, &palette, rows.len());
 }
 
 fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
@@ -351,12 +357,11 @@ fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) 
         empty(ui, &palette, &message);
         return;
     }
-    for (entry, spend) in entries.iter().zip(&spends) {
+    for (entry, spend) in entries.iter().zip(&spends).take(listed(view)) {
         let id = format!("project:{}", entry.project);
-        rule(ui, &palette);
         let row = Head { id: Some(&id), lead: Lead::None, name: &entry.project, muted: entry.unattributed, spend };
-        let open = head(ui, view, frame, &row);
-        share(ui, &palette, &basis, spend, entry.providers.iter().map(|p| (p.key.as_str(), Spend::from(p))));
+        let parts = entry.providers.iter().map(|p| (p.key.as_str(), Spend::from(p)));
+        let open = head(ui, view, frame, &basis, &row, parts);
         if open {
             inset(ui, &palette, |ui| {
                 for part in &entry.providers {
@@ -365,6 +370,7 @@ fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) 
             });
         }
     }
+    more(ui, view, &palette, entries.len());
 }
 
 /// A machine in the machine breakdown, worked out once per state and period.
@@ -425,17 +431,21 @@ fn machines_list(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<
     for row in rows.iter() {
         let Some(machine) = machines.get(row.machine) else { continue };
         let lead = Lead::Glyph(Glyph::Laptop, if machine.current { palette.focus } else { palette.ink2 });
-        rule(ui, &palette);
-        let open =
-            head(ui, view, frame, &Head { id: Some(&row.id), lead, name: &row.name, muted: false, spend: &row.spend });
-        machine_status(ui, model, &palette, machine);
-        share(ui, &palette, &basis, &row.spend, row.parts.iter().map(|(key, spend)| (key.as_str(), *spend)));
-        if !row.daily.is_empty() {
-            strip(ui, &palette, &row.daily, peak);
-        }
-        if open {
-            inset(ui, &palette, |ui| machine_details(ui, period, state, frame, row));
-        }
+        let line = Head { id: Some(&row.id), lead, name: &row.name, muted: false, spend: &row.spend };
+        let parts = row.parts.iter().map(|(key, spend)| (key.as_str(), *spend));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let open = head(ui, view, frame, &basis, &line, parts);
+            machine_status(ui, model, &palette, machine);
+            if !row.daily.is_empty() {
+                strip(ui, &palette, &row.daily, peak);
+            }
+            if open {
+                ui.add_space(4.0);
+                inset(ui, &palette, |ui| machine_details(ui, period, state, frame, row));
+            }
+        });
+        ui.add_space(4.0);
     }
     if machines.len() == 1 {
         empty(

@@ -400,66 +400,36 @@ fn lower_first(text: &str) -> String {
     chars.next().map_or_else(String::new, |first| first.to_lowercase().chain(chars).collect())
 }
 
-/// The limit the popup leads with, and whether it needs attention.
-#[derive(Clone, Debug, PartialEq)]
+/// The most urgent limit that needs attention.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LimitStatus {
     pub tone: Tone,
-    /// The provider's key, for its colours.
-    pub provider: String,
-    /// "Claude Code · Session".
-    pub name: String,
-    pub used_percent: f64,
-    pub title: String,
-    pub detail: Option<String>,
+    /// "Codex · Weekly: runs out 3:00 PM".
+    pub line: String,
 }
 
-impl LimitStatus {
-    /// The limit and its verdict on one line, for where there is no room for both.
-    pub fn line(&self) -> String {
-        format!("{}: {}", self.name, lower_first(&self.title))
-    }
-}
-
-/// The most urgent limit; when none is, the one that resets next, or failing that the fullest.
-/// Cached limits and ones whose reset has passed say nothing about now and are left out; `None`
-/// when that leaves nothing.
-pub fn limit_status(clock: &Clock, providers: &[ProviderState], now: f64, relative: bool) -> Option<LimitStatus> {
+/// Cached limits and ones whose reset has passed say nothing about now and are left out.
+pub fn limit_status(clock: &Clock, providers: &[ProviderState], now: f64) -> Option<LimitStatus> {
     let live = providers.iter().filter(|provider| provider.quota_error.is_none()).flat_map(|provider| {
         let windows = provider.quota.iter().flat_map(|quota| &quota.windows);
         windows.filter(|window| !has_reset(clock, window, now)).map(move |window| (provider, window))
     });
-    let mut worst: Option<(Tone, f64, &ProviderState, &QuotaWindow, PaceProjection)> = None;
-    let mut next: Option<(f64, &ProviderState, &QuotaWindow)> = None;
-    let mut fullest: Option<(&ProviderState, &QuotaWindow)> = None;
+    let mut worst: Option<(Tone, &ProviderState, &QuotaWindow, PaceProjection)> = None;
     for (provider, window) in live {
         let pace = project_pace(window, now);
-        let urgency = (meter_tone(window, &pace), window.used_percent);
-        if urgency.0 > Tone::Calm && worst.as_ref().is_none_or(|(tone, used, ..)| urgency > (*tone, *used)) {
-            worst = Some((urgency.0, urgency.1, provider, window, pace));
-        }
-        let at = window.resets_at.as_deref().map_or(f64::NAN, |at| parse_ms(clock, at));
-        if at.is_finite() && next.is_none_or(|(soonest, ..)| at < soonest) {
-            next = Some((at, provider, window));
-        }
-        if fullest.is_none_or(|(_, most)| window.used_percent > most.used_percent) {
-            fullest = Some((provider, window));
+        let tone = meter_tone(window, &pace);
+        let is_worse =
+            worst.as_ref().is_none_or(|(most, _, w, _)| (tone, window.used_percent) > (*most, w.used_percent));
+        if tone > Tone::Calm && is_worse {
+            worst = Some((tone, provider, window, pace));
         }
     }
-    let status = |tone, provider: &ProviderState, window: &QuotaWindow, title: String| LimitStatus {
-        tone,
-        provider: provider.key.clone(),
-        name: format!("{} · {}", provider.label, limit_label(window)),
-        used_percent: window.used_percent.clamp(0.0, 100.0),
-        title,
-        detail: format_reset(clock, window.resets_at.as_deref(), now, relative),
-    };
-    if let Some((tone, _, provider, window, pace)) = worst {
-        let reading = pace_label(&pace, now, clock.zone())
-            .unwrap_or_else(|| format!("{} used", format_percent(fill_percent(window, false) / 100.0)));
-        return Some(status(tone, provider, window, reading));
-    }
-    let (provider, window) = next.map(|(_, provider, window)| (provider, window)).or(fullest)?;
-    Some(status(Tone::Calm, provider, window, "All limits on track".into()))
+    let (tone, provider, window, pace) = worst?;
+    let reading = pace_label(&pace, now, clock.zone())
+        .unwrap_or_else(|| format!("{} used", format_percent(fill_percent(window, false) / 100.0)));
+    Some(LimitStatus {
+        tone, line: format!("{} · {}: {}", provider.label, limit_label(window), lower_first(&reading))
+    })
 }
 
 pub fn fill_percent(window: &QuotaWindow, left: bool) -> f64 {
@@ -793,24 +763,20 @@ mod tests {
         };
         assert_eq!(limit_label(&sonnet), "Weekly · Sonnet");
         assert!(is_primary_limit(&session) && !is_primary_limit(&sonnet));
-        assert_eq!(limit_status(&clock(), &[provider("codex", "Codex", None)], now, true), None);
+        assert_eq!(limit_status(&clock(), &[provider("codex", "Codex", None)], now), None);
 
         let calm = limits("Claude Code", vec![session]);
-        let status = limit_status(&clock(), std::slice::from_ref(&calm), now, true).unwrap();
-        assert_eq!((status.tone, status.title.as_str()), (Tone::Calm, "All limits on track"));
-        assert_eq!((status.name.as_str(), status.detail.as_deref()), ("Claude Code · Session", Some("Resets in 2h")));
+        assert_eq!(limit_status(&clock(), std::slice::from_ref(&calm), now), None);
 
         let full = limits("Codex", vec![window(85.0), sonnet]);
-        let status = limit_status(&clock(), &[calm.clone(), full.clone()], now, true).unwrap();
-        assert_eq!((status.tone, status.provider.as_str()), (Tone::Crit, "Codex"));
-        assert_eq!(status.line(), "Codex · Weekly · Sonnet: 92% used");
-        assert_eq!(status.detail, None);
+        let status = limit_status(&clock(), &[calm.clone(), full.clone()], now).unwrap();
+        assert_eq!((status.tone, status.line.as_str()), (Tone::Crit, "Codex · Weekly · Sonnet: 92% used"));
 
         // A cached limit, or one whose reset has passed, says nothing about now.
         let failed = ProviderState { quota_error: Some(error(QuotaErrorKind::Network, "down")), ..full };
         let later = ms("2026-06-01T15:00:00Z");
-        assert_eq!(limit_status(&clock(), std::slice::from_ref(&failed), now, true), None);
-        assert_eq!(limit_status(&clock(), &[calm, failed], later, true), None);
+        assert_eq!(limit_status(&clock(), std::slice::from_ref(&failed), now), None);
+        assert_eq!(limit_status(&clock(), &[calm, failed], later), None);
     }
 
     #[test]
