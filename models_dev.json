@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-21T19:56:08.829Z",
+  "retrievedAt": "2026-12-22T06:43:01.004Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -169,6 +169,12 @@
       "cw": 5,
       "cr": 0.2
     },
+    "google-vertex/claude-opus-5-6@default": {
+      "i": 4,
+      "o": 20,
+      "cw": 5,
+      "cr": 0.2
+    },
     "google-vertex/claude-opus-5@default": {
       "i": 5,
       "o": 25,
@@ -182,6 +188,12 @@
       "cr": 0.3
     },
     "google-vertex/claude-sonnet-5-5@default": {
+      "i": 2,
+      "o": 10,
+      "cw": 2.5,
+      "cr": 0.1
+    },
+    "google-vertex/claude-sonnet-5-6@default": {
       "i": 2,
       "o": 10,
       "cw": 2.5,
