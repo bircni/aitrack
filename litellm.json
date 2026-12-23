@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-22T19:19:15.205Z",
+  "retrievedAt": "2026-12-23T05:59:04.173Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -1715,6 +1715,13 @@
       "cwe": false
     },
     "mistral/deepseek-v4-1-flash-1017": {
+      "i": 0.3,
+      "o": 1.2,
+      "cw": 0.3,
+      "cr": 0.007,
+      "cwe": false
+    },
+    "mistral/deepseek-v4-1-flash-1214": {
       "i": 0.3,
       "o": 1.2,
       "cw": 0.3,
