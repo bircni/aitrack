@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-23T05:59:04.173Z",
+  "retrievedAt": "2026-12-23T22:55:31.891Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -2099,7 +2099,7 @@
       "i": 1.4,
       "o": 4.4,
       "cw": 1.4,
-      "cr": 0.14,
+      "cr": 0.18,
       "cwe": false
     },
     "mistral/zai-glm-latest": {
