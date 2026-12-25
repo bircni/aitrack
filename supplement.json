@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T22:55:31.891Z",
+  "updatedAt": "2026-12-25T05:58:04.609Z",
   "comment": "First-party pricing from tables/*.json. Catalogs supply additional models.",
   "claude": {
     "models": {
