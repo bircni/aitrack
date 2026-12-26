@@ -61,8 +61,8 @@ To add a provider: add its descriptor, implement the reader under `readers/`, it
 
 ```text
 ui/ (egui) ◄── app.rs ──► background.rs, service.rs on aitrack-core
- dashboard,     window,      quota fetches, usage, settings, cache,
- settings       tray, OS     tray icon, alerts
+ popup,         windows,     quota fetches, usage, settings, cache,
+ dashboard      tray, OS     tray icon, alerts, limit history
 ```
 
 One native process, no webview. Background threads own all provider access and state and send each
