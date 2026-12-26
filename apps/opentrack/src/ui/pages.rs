@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use aitrack_core::data::trend::Trend;
+use aitrack_core::data::trend::{Series, Trend};
 use aitrack_core::providers::provider_label;
 use aitrack_core::store::machine_tag::{MAX_TAG_CHARS, UPDATE_IT_FIRST, tidy_tag};
 use eframe::egui::{
@@ -10,7 +10,7 @@ use eframe::egui::{
     WidgetInfo,
 };
 
-use super::charts::{Column, columns, heatmap};
+use super::charts::{self, Column, Race, columns, heatmap};
 use super::format::{
     Availability, INIT_HINT, Period, ShareBasis, Spend, by_cost_then_tokens, combined_daily, cost_or_tokens,
     day_cost_label, empty_usage_guidance, format_cost, format_day, format_duration, format_percent, format_tokens,
@@ -22,8 +22,9 @@ use super::limits::{mark, provider_limits};
 use super::theme::{Palette, bold};
 use super::views::{self, machine_status, strip};
 use super::widgets::{bar, fixed, link, paint_focus, rule, segmented, strong, text};
-use super::{Action, Frame, Model, View};
-use crate::state::{AppState, DailyUsage, MachineUsage};
+use super::{Action, Frame, Model, TrendBy, View};
+use crate::state::{AppState, DailyUsage, MachineUsage, ProjectProviderEntry};
+use crate::usage::Trends;
 
 const CHART_DAYS: usize = 30;
 const TOP_MODELS: usize = 5;
@@ -176,8 +177,8 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
         return;
     };
     let length = view.trend_days;
-    let shown = view.built.trend.get(loaded, length, || (loaded.trend(length), loaded.month()));
-    let (trend, month) = &*shown;
+    let shown = view.built.trend.get(loaded, length, || loaded.trends(length));
+    let Trends { trend, month, .. } = &*shown;
     let span = TREND_SPANS.iter().find(|(days, _)| *days == length).map_or("", |(_, label)| label);
     split(ui, 3, |ui, index| match index {
         0 => {
@@ -208,53 +209,198 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
     });
     let weekly = length > 90;
     card(ui, &palette, |ui| {
+        let by = &mut view.trend_by;
         ui.horizontal(|ui| {
             ui.label(strong(if weekly { "Cost per week" } else { "Cost per day" }, 13.0, palette.ink));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| legend(ui, &palette, model.state));
-        });
-        trend_chart(ui, &palette, trend, if weekly { 7 } else { 1 });
-    });
-    card(ui, &palette, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(strong("By provider", 13.0, palette.ink));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for (label, width) in [("Change", CHANGE), ("Before", PARTIAL_COST), ("Est. cost", PARTIAL_COST)] {
-                    fixed(ui, width, Align::Max, text(label, 11.0, palette.ink2));
-                }
+                segmented(ui, &palette, by, &[(TrendBy::Model, "By model"), (TrendBy::Provider, "By provider")]);
             });
         });
-        for provider in &trend.providers {
-            let before = trend.previous.map(|_| provider.previous);
-            ui.horizontal(|ui| {
-                mark(ui, frame, provider.provider, 14.0);
-                ui.label(text(provider_label(provider.provider), 13.0, palette.ink));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    fixed(ui, CHANGE, Align::Max, text(change(provider.cost, before), 12.0, palette.ink));
-                    let before =
-                        before.map_or_else(|| "—".to_owned(), |cost| partial_cost(cost, provider.previous_partial));
-                    fixed(ui, PARTIAL_COST, Align::Max, text(before, 12.0, palette.ink2));
-                    fixed(
-                        ui,
-                        PARTIAL_COST,
-                        Align::Max,
-                        strong(partial_cost(provider.cost, provider.partial), 13.0, palette.ink),
-                    );
-                });
-            });
+        let layers = match *by {
+            TrendBy::Model => model_layers(&palette, &shown),
+            TrendBy::Provider => provider_layers(&palette, trend),
+        };
+        trend_chart(ui, &palette, trend, &layers, if weekly { 7 } else { 1 });
+        layer_legend(ui, &palette, &layers);
+    });
+    card(ui, &palette, |ui| month_race(ui, &palette, model.state, &shown));
+    beside(
+        ui,
+        |ui| movers(ui, frame, "Models", &shown.models, trend.previous.is_some()),
+        |ui| movers(ui, frame, "Projects", &shown.projects, trend.previous.is_some()),
+    );
+}
+
+/// One colour of the stacked chart.
+struct Layer {
+    name: String,
+    color: Color32,
+    days: Vec<f64>,
+}
+
+fn provider_layers(palette: &Palette, trend: &Trend) -> Vec<Layer> {
+    let layers = trend.providers.iter().map(|p| Layer {
+        name: provider_label(p.provider).to_owned(),
+        color: palette.ramp(p.provider)[2],
+        days: p.days.clone(),
+    });
+    layers.collect()
+}
+
+/// The leading models, each in its own colour, and the rest as one.
+fn model_layers(palette: &Palette, trends: &Trends) -> Vec<Layer> {
+    let mut layers: Vec<Layer> = Vec::new();
+    for (key, color) in trends.leaders.iter().zip(palette.series()) {
+        if let Some(series) = trends.models.iter().find(|s| s.provider == key.0 && s.name == key.1 && s.cost > 0.0) {
+            layers.push(Layer { name: series.name.clone(), color, days: series.days.clone() });
+        }
+    }
+    let mut rest = vec![0.0; trends.trend.providers.first().map_or(0, |p| p.days.len())];
+    for series in trends.models.iter().filter(|s| !trends.leaders.iter().any(|l| l.0 == s.provider && l.1 == s.name)) {
+        for (sum, cost) in rest.iter_mut().zip(&series.days) {
+            *sum += cost;
+        }
+    }
+    if rest.iter().any(|cost| *cost > 0.0) {
+        layers.push(Layer { name: "Other".to_owned(), color: palette.ink3, days: rest });
+    }
+    layers
+}
+
+/// Each colour with its name and sum, so no hue has to be told apart by itself.
+fn layer_legend(ui: &mut Ui, palette: &Palette, layers: &[Layer]) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+        for layer in layers {
+            let cost = format_cost(layer.days.iter().sum());
+            let font = FontId::proportional(12.0);
+            let wide = |value: &str| ui.painter().layout_no_wrap(value.to_owned(), font.clone(), palette.ink).size().x;
+            // An entry moves to the next line as a whole.
+            if ui.available_size_before_wrap().x < 9.0 + wide(&layer.name) + wide(&cost) + 14.0 {
+                ui.end_row();
+            }
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+            ui.painter().rect_filled(dot, CornerRadius::same(2), layer.color);
+            ui.label(text(&layer.name, 12.0, palette.ink));
+            ui.label(text(cost, 12.0, palette.ink2));
+            ui.add_space(10.0);
         }
     });
 }
 
-/// A column per `step` days, stacked by provider.
-fn trend_chart(ui: &mut Ui, palette: &Palette, trend: &Trend, step: usize) {
-    let count = trend.providers.first().map_or(0, |p| p.days.len().div_ceil(step));
+/// How this month adds up against the last one, and where it is heading.
+fn month_race(ui: &mut Ui, palette: &Palette, state: &AppState, trends: &Trends) {
+    let (run, month) = (&trends.run, &trends.month);
+    let spent = run.this.last().copied().unwrap_or(0.0);
+    let by_now =
+        run.this.len().checked_sub(1).and_then(|day| run.before.get(day).or_else(|| run.before.last())).copied();
+    let reading = by_now.filter(|before| *before > 0.0).map_or_else(
+        || format!("{} so far", format_cost(spent)),
+        |before| {
+            let more = if spent < before { "less" } else { "more" };
+            format!("{} {more} than last month by this day", format_cost((spent - before).abs()))
+        },
+    );
+    ui.horizontal(|ui| {
+        ui.label(strong("This month", 13.0, palette.ink));
+        ui.label(text(&reading, 12.0, palette.ink2));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (name, color) in [("Last month", palette.ink3), ("This month", palette.series()[0])] {
+                ui.label(text(name, 11.0, palette.ink2));
+                let (key, _) = ui.allocate_exact_size(Vec2::new(12.0, 8.0), Sense::hover());
+                ui.painter().hline(key.x_range(), key.center().y, Stroke::new(2.0, color));
+                ui.add_space(6.0);
+            }
+        });
+    });
+    let race = Race {
+        this: &run.this,
+        before: &run.before,
+        length: usize::try_from(run.length).unwrap_or(31),
+        forecast: month.forecast,
+        // It covers every machine, so it says nothing about some of them.
+        budget: state.budget.filter(|_| state.month == Some(*month)),
+    };
+    charts::race(ui, palette, 190.0, &race, &format!("Cost of this month as it adds up: {reading}"));
+}
+
+/// How far a cost moved, from the middle to either side; without a comparison just how much it is.
+fn change_bar(ui: &mut Ui, palette: &Palette, moved: f64, peak: f64, compared: bool) {
+    const TRACK: f32 = 72.0;
+    let (track, _) = ui.allocate_exact_size(Vec2::new(TRACK, 8.0), Sense::hover());
+    #[expect(clippy::cast_possible_truncation, reason = "a share of at most 1, drawn in f32")]
+    let share = (moved.abs() / peak) as f32;
+    let (from, room) = if compared { (track.center().x, TRACK / 2.0) } else { (track.left(), TRACK) };
+    let to = if moved < 0.0 { from - (room * share).max(2.0) } else { from + (room * share).max(2.0) };
+    let fill = egui::Rect::from_x_y_ranges(from.min(to)..=from.max(to), track.y_range());
+    let color = if moved < 0.0 { palette.ink3 } else { palette.series()[0] };
+    ui.painter().rect_filled(fill, CornerRadius::same(2), color);
+    if compared {
+        ui.painter().vline(from, track.expand(2.0).y_range(), Stroke::new(1.0, palette.ink3));
+    }
+}
+
+/// What changed the most in cost, or what cost the most while there is nothing to compare with.
+fn movers(ui: &mut Ui, frame: &Frame<'_>, what: &str, series: &[Series], compared: bool) {
+    const ROWS: usize = 5;
+    const AMOUNT: f32 = 84.0;
+    let palette = frame.palette;
+    let weight = |s: &Series| if compared { s.cost - s.previous } else { s.cost };
+    let mut rows: Vec<&Series> = series.iter().filter(|s| weight(s).abs() >= 0.005).collect();
+    rows.sort_by(|a, b| weight(b).abs().total_cmp(&weight(a).abs()));
+    rows.truncate(ROWS);
+    let peak = rows.first().map_or(1.0, |s| weight(s).abs());
+    card(ui, &palette, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strong(what, 13.0, palette.ink));
+            let note = if compared { "biggest changes" } else { "by cost" };
+            ui.label(text(note, 12.0, palette.ink2));
+        });
+        if rows.is_empty() {
+            ui.label(text("Nothing to compare yet.", 12.0, palette.ink2));
+        }
+        let wide = ui.available_width() > 260.0; // A narrow window gives up the bars rather than the names.
+        for row in rows {
+            let moved = weight(row);
+            let line = ui.horizontal(|ui| {
+                if let Some(key) = row.provider {
+                    mark(ui, frame, key, 13.0);
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let sign = if !compared {
+                        ""
+                    } else if moved < 0.0 {
+                        "−"
+                    } else {
+                        "+"
+                    };
+                    let amount = format!("{sign}{}", format_cost(moved.abs()));
+                    fixed(ui, AMOUNT, Align::Max, strong(amount, 12.0, palette.ink));
+                    if wide {
+                        change_bar(ui, &palette, moved, peak, compared);
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(text(&row.name, 13.0, palette.ink)).truncate());
+                    });
+                });
+            });
+            let was = if compared { format!(", {} before", format_cost(row.previous)) } else { String::new() };
+            line.response.on_hover_text(format!("{} · {}{was}", row.name, format_cost(row.cost)));
+        }
+    });
+}
+
+/// A column per `step` days.
+fn trend_chart(ui: &mut Ui, palette: &Palette, trend: &Trend, layers: &[Layer], step: usize) {
+    let count = layers.first().map_or(0, |layer| layer.days.len().div_ceil(step));
     let bars: Vec<Column> = (0..count)
         .zip((0_i64..).step_by(step))
         .map(|(index, offset)| {
             let label = format_day(&trend.start.shift(offset).to_string());
-            let parts = trend.providers.iter().map(|p| {
-                let cost = p.days.chunks(step).nth(index).map_or(0.0, |days| days.iter().sum());
-                (provider_label(p.provider), cost, palette.ramp(p.provider)[2])
+            let parts = layers.iter().map(|layer| {
+                let cost = layer.days.chunks(step).nth(index).map_or(0.0, |days| days.iter().sum());
+                (layer.name.as_str(), cost, layer.color)
             });
             let parts: Vec<_> = parts.collect();
             let total = format_cost(parts.iter().map(|(_, cost, _)| cost).sum());
@@ -357,8 +503,6 @@ fn bar_width(ui: &Ui) -> f32 {
 const SHARE: f32 = 48.0;
 const TOKENS: f32 = 76.0;
 const COST: f32 = 104.0;
-const CHANGE: f32 = 64.0;
-const PARTIAL_COST: f32 = 128.0;
 
 fn table_head(ui: &mut Ui, palette: &Palette, what: &str, basis: &ShareBasis) {
     let bar = bar_width(ui);
@@ -449,6 +593,38 @@ pub fn models(ui: &mut Ui, view: &View, model: &Model<'_>, frame: &Frame<'_>) {
     });
 }
 
+/// An opened project's models with their share of it, in the columns of the table; the provider itself where they are not known.
+fn project_models(ui: &mut Ui, frame: &Frame<'_>, basis: &ShareBasis, part: &ProjectProviderEntry, several: bool) {
+    let palette = frame.palette;
+    let lead = |ui: &mut Ui| {
+        ui.add_space(21.0);
+        mark(ui, frame, &part.key, 12.0);
+    };
+    let mut row = |name: &str, spend: Spend, muted: bool| {
+        let parts = vec![(share_of(basis, &spend), palette.ramp(&part.key)[2])];
+        line(ui, &palette, basis, &Line { lead: &lead, name, muted, spend, parts, open: None });
+    };
+    for model in &part.models {
+        row(&model.model, Spend::from(model), false);
+    }
+    let known = part.models.iter().fold(Spend::default(), |sum, m| Spend {
+        tokens: sum.tokens + m.tokens,
+        cost_usd: sum.cost_usd + m.cost_usd,
+        ..sum
+    });
+    if known.tokens < part.tokens {
+        let rest = Spend {
+            tokens: part.tokens - known.tokens,
+            cost_usd: (part.cost_usd - known.cost_usd).max(0.0),
+            has_cost: part.has_cost,
+            has_unpriced_tokens: part.has_unpriced_tokens && part.models.iter().all(|m| !m.has_unpriced_tokens),
+        };
+        let name =
+            if several { format!("{}, model not recorded", part.label) } else { "Model not recorded".to_owned() };
+        row(&name, rest, true);
+    }
+}
+
 pub fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
     if !ready(ui, &palette, model.state) {
@@ -486,11 +662,11 @@ pub fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
                 toggle(view, &entry.project);
             }
             if open {
-                views::inset(ui, |ui| {
-                    for part in &entry.providers {
-                        views::provider_spend_row(ui, frame, &part.key, &part.label, &Spend::from(part));
-                    }
-                });
+                let own = ShareBasis::new([spend]);
+                for part in &entry.providers {
+                    project_models(ui, frame, &own, part, entry.providers.len() > 1);
+                }
+                ui.add_space(4.0);
             }
         }
     });

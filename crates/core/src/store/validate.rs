@@ -8,7 +8,7 @@ use super::encryption::{ENCRYPTION_PASSPHRASE_ENV, decrypt_envelope, is_encrypte
 use super::machine_tag::tidy_tag;
 use crate::data::aggregate::summed_cost;
 use crate::data::types::{
-    CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, MachineTag, ProviderDay, TokenCounts,
+    CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, MachineTag, ModelsByProject, ProviderDay, TokenCounts,
 };
 use crate::day::Day;
 use crate::time::UNKNOWN_TIMEZONE;
@@ -185,12 +185,21 @@ fn check_provider_day(
     {
         return Err(format!("{path}.totals.costUSD must equal the sum of byModel.costUSD"));
     }
-    Ok(ProviderDay { by_model, totals, by_project: None, by_cwd: None }) // `byCwd` is in memory only.
+    Ok(ProviderDay { by_model, totals, by_project: None, project_models: ModelsByProject::new(), by_cwd: None }) // `byCwd` is in memory only.
 }
 
 fn check_projects(value: &Value, path: &str) -> Result<CountsByKey, String> {
     let projects = value.as_object().ok_or_else(|| format!("{path}.byProject must be an object"))?;
     check_counts_by_key(projects, path, "byProject")
+}
+
+/// Detail for one page of opentrack: a project whose split does not parse just has none.
+fn check_project_models(value: Option<&Value>, path: &str) -> ModelsByProject {
+    let projects = value.and_then(Value::as_object).into_iter().flatten();
+    let split = projects.filter_map(|(project, models)| {
+        Some((project.clone(), check_counts_by_key(models.as_object()?, path, "projectModels").ok()?))
+    });
+    split.collect()
 }
 
 fn schema_version(file: &Map<String, Value>) -> u64 {
@@ -273,7 +282,8 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
             };
             match check_provider_day(fields, &path, schema_version, options) {
                 Ok(provider_day) => {
-                    provider_days.insert(provider.clone(), ProviderDay { by_project, ..provider_day });
+                    let project_models = check_project_models(fields.get("projectModels"), &path);
+                    provider_days.insert(provider.clone(), ProviderDay { by_project, project_models, ..provider_day });
                 }
                 Err(reason) => return skip(reason, Failure::Corrupt),
             }

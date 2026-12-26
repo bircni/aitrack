@@ -22,7 +22,7 @@ use crate::fs::{write_atomic_with, write_file_atomic};
 use crate::hex;
 
 /// Bump when the cached shape or baked-in cost changes; old caches are rebuilt, not migrated.
-const CACHE_FORMAT: u32 = 9;
+const CACHE_FORMAT: u32 = 10;
 /// A transcript written this recently is likely to be appended to again.
 const ACTIVE_FILE: Duration = Duration::from_mins(10);
 

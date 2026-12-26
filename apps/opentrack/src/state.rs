@@ -69,6 +69,8 @@ pub struct ProjectProviderEntry {
     pub cost_usd: f64,
     pub has_cost: bool,
     pub has_unpriced_tokens: bool,
+    /// Less than the whole where the split is not known.
+    pub models: Vec<ModelUsage>,
 }
 
 /// `project` is `owner/repo`, `(no remote)`, or `(unattributed)` for what no project explains.

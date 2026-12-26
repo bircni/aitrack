@@ -16,7 +16,6 @@ mod wrapped;
 
 use std::sync::{Arc, Weak};
 
-use aitrack_core::data::trend::Trend;
 use aitrack_core::data::wrapped::Wrapped;
 use aitrack_core::time::Clock;
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Mesh, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
@@ -29,7 +28,7 @@ use self::window::Page;
 use crate::settings::Settings;
 use crate::state::{AppState, MachineUsage, ProjectUsages};
 use crate::system::SettingErrors;
-use crate::usage::{LoadedUsage, MonthUsage};
+use crate::usage::{LoadedUsage, Trends};
 use crate::whats_new;
 
 pub const WIDTH: f32 = 340.0;
@@ -190,8 +189,16 @@ pub struct Built {
     projects: Memo<(), ProjectUsages, LoadedUsage>,
     machines: Memo<(), Vec<MachineUsage>, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
-    trend: Memo<i64, (Trend, MonthUsage), LoadedUsage>,
+    trend: Memo<i64, Trends, LoadedUsage>,
     wrapped: Memo<(), Vec<Wrapped>, LoadedUsage>,
+}
+
+/// What the columns of the trends page are stacked by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrendBy {
+    #[default]
+    Model,
+    Provider,
 }
 
 /// What the window remembers between frames.
@@ -199,9 +206,11 @@ pub struct View {
     pub period: Period,
     /// The days the trends page looks back.
     pub trend_days: i64,
+    pub trend_by: TrendBy,
     pub open_row: Option<String>,
     /// The year recapped; the newest until one is picked.
     pub wrapped_year: Option<i16>,
+    pub story: wrapped::Story,
     pub shortcut: Option<String>,
     /// The monthly budget as it is being typed.
     pub budget: Option<String>,
@@ -218,8 +227,10 @@ impl Default for View {
         Self {
             period: Period::Month,
             trend_days: pages::TREND_SPANS[0].0,
+            trend_by: TrendBy::default(),
             open_row: None,
             wrapped_year: None,
+            story: wrapped::Story::default(),
             shortcut: None,
             budget: None,
             scroll_to_top: false,

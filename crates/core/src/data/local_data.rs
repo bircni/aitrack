@@ -7,7 +7,8 @@ use indexmap::IndexMap;
 use crate::data::aggregate::settle_total_cost;
 use crate::data::compact::{compact_days, is_compacted_day};
 use crate::data::types::{
-    CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, DayMap, MachineDays, MachineFile, ProviderDay, TokenCounts,
+    CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, DayEntry, DayMap, MachineDays, MachineFile, ModelsByProject,
+    ProviderDay, TokenCounts,
 };
 use crate::day::Day;
 use crate::pricing::model_pricing::ModelPricing;
@@ -26,6 +27,17 @@ fn sorted_counts(by_key: Option<&CountsByKey>) -> Option<CountsByKey> {
     }
     entries.sort_by(|a, b| a.0.cmp(b.0));
     Some(entries.into_iter().map(|(k, v)| (k.clone(), token_count_fields(v))).collect())
+}
+
+/// Sorted too, and empty where the day's models and projects already say it.
+fn stored_project_models(day: &DayEntry) -> ModelsByProject {
+    if day.by_model.len() < 2 || day.by_project.as_ref().is_none_or(|projects| projects.len() < 2) {
+        return ModelsByProject::new();
+    }
+    let split = day.project_models.iter().filter_map(|(k, models)| Some((k.clone(), sorted_counts(Some(models))?)));
+    let mut split: Vec<(String, CountsByKey)> = split.collect();
+    split.sort_by(|a, b| a.0.cmp(&b.0));
+    split.into_iter().collect()
 }
 
 /// This machine's file from its providers' day maps. With `include_local_dirs`, keeps the working
@@ -47,6 +59,7 @@ pub fn build_machine_data(
                 by_model,
                 totals: token_count_fields(&day.counts),
                 by_project: sorted_counts(day.by_project.as_ref()),
+                project_models: stored_project_models(day),
                 by_cwd: if include_local_dirs { sorted_counts(day.by_cwd.as_ref()) } else { None },
             };
             days.entry(*date).or_default().insert(provider.clone(), provider_day);

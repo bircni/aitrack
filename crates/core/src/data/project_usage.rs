@@ -7,7 +7,8 @@ use crate::data::aggregate::{DateFilter, date_in_filter, has_unpriced_usage};
 use crate::data::day_map::{add_token_counts, flag_unpriced};
 use crate::data::project::{ALL_MODELS, UNATTRIBUTED_PROJECT};
 use crate::data::sort::compare_by_cost_then_tokens;
-use crate::data::types::{DayEntry, DayMap, ProviderData, TokenCounts};
+use crate::data::types::{CountsByKey, DayEntry, DayMap, ProviderData, TokenCounts};
+use crate::display::model_names::display_model_name;
 use crate::providers::provider_label;
 use crate::readers::paths::absolute;
 
@@ -28,6 +29,15 @@ impl ProjectSelector {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectModelUsage {
+    pub model: String,
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub has_cost: bool,
+    pub has_unpriced_tokens: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectProviderUsage {
@@ -39,6 +49,9 @@ pub struct ProjectProviderUsage {
     pub has_cost: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_unpriced_tokens: bool,
+    /// Less than the whole where days were synced without the split, or compacted.
+    #[serde(skip)]
+    pub models: Vec<ProjectModelUsage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -89,16 +102,26 @@ impl Totals {
 #[derive(Default)]
 struct Accumulator {
     totals: Totals,
-    providers: IndexMap<String, Totals>,
+    providers: IndexMap<String, (Totals, IndexMap<String, Totals>)>,
 }
 
-fn accumulate(accumulators: &mut IndexMap<String, Accumulator>, project: &str, provider: &str, counts: &TokenCounts) {
+fn accumulate(
+    accumulators: &mut IndexMap<String, Accumulator>,
+    project: &str,
+    provider: &str,
+    counts: &TokenCounts,
+    models: Option<&CountsByKey>,
+) {
     if counts.tokens() == 0 && counts.cost_usd.is_none() {
         return;
     }
     let accumulator = accumulators.entry(project.to_owned()).or_default();
     accumulator.totals.add(counts);
-    accumulator.providers.entry(provider.to_owned()).or_default().add(counts);
+    let (totals, by_model) = accumulator.providers.entry(provider.to_owned()).or_default();
+    totals.add(counts);
+    for (model, counts) in models.into_iter().flatten() {
+        by_model.entry(display_model_name(model, false)).or_default().add(counts);
+    }
 }
 
 fn sort_by_cost_then_tokens<T>(items: &mut [T], key: impl Fn(&T) -> (f64, u64)) {
@@ -108,17 +131,31 @@ fn sort_by_cost_then_tokens<T>(items: &mut [T], key: impl Fn(&T) -> (f64, u64)) 
     });
 }
 
+fn model_rows(by_model: &IndexMap<String, Totals>) -> Vec<ProjectModelUsage> {
+    let rows = by_model.iter().map(|(model, totals)| ProjectModelUsage {
+        model: model.clone(),
+        tokens: totals.tokens,
+        cost_usd: totals.cost_usd,
+        has_cost: totals.has_cost,
+        has_unpriced_tokens: totals.has_unpriced_tokens,
+    });
+    let mut rows: Vec<_> = rows.collect();
+    sort_by_cost_then_tokens(&mut rows, |row| (row.cost_usd, row.tokens));
+    rows
+}
+
 fn to_usage(project: &str, accumulator: &Accumulator) -> ProjectUsage {
     let mut providers: Vec<ProjectProviderUsage> = accumulator
         .providers
         .iter()
-        .map(|(key, totals)| ProjectProviderUsage {
+        .map(|(key, (totals, by_model))| ProjectProviderUsage {
             key: key.clone(),
             label: provider_label(key).to_owned(),
             tokens: totals.tokens,
             cost_usd: totals.cost_usd,
             has_cost: totals.has_cost,
             has_unpriced_tokens: totals.has_unpriced_tokens,
+            models: model_rows(by_model),
         })
         .collect();
     sort_by_cost_then_tokens(&mut providers, |p| (p.cost_usd, p.tokens));
@@ -164,11 +201,11 @@ pub fn aggregate_projects(data: &ProviderData, filter: &DateFilter) -> ProjectBr
             }
             let mut attributed = TokenCounts::default();
             for (project, counts) in day.by_project.iter().flatten() {
-                accumulate(&mut accumulators, project, provider, counts);
+                accumulate(&mut accumulators, project, provider, counts, day.project_models.get(project));
                 add_token_counts(&mut attributed, counts);
             }
             if let Some(rest) = remainder(day, &attributed) {
-                accumulate(&mut accumulators, UNATTRIBUTED_PROJECT, provider, &flag_unpriced(&rest));
+                accumulate(&mut accumulators, UNATTRIBUTED_PROJECT, provider, &flag_unpriced(&rest), None);
             }
         }
     }
@@ -232,7 +269,7 @@ pub fn project_provider_data(data: &ProviderData, selector: &ProjectSelector) ->
             .filter_map(|(date, day)| {
                 let slice = slice_of(day, selector)?;
                 let by_model = IndexMap::from([(ALL_MODELS.to_owned(), slice.clone())]);
-                Some((*date, DayEntry { counts: slice, by_model, by_project: None, by_cwd: None }))
+                Some((*date, DayEntry { counts: slice, by_model, ..DayEntry::default() }))
             })
             .collect();
         if !kept.is_empty() {
@@ -240,4 +277,56 @@ pub fn project_provider_data(data: &ProviderData, selector: &ProjectSelector) ->
         }
     }
     scoped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::day_map::{Attribution, add_model_usage, get_or_create_day};
+    use crate::data::local_data::build_machine_data;
+    use crate::data::usage_data::{ZonedUsageSource, merge_usage_sources};
+    use crate::day::Day;
+    use crate::pricing::store::PricingStore;
+    use crate::store::validate::{ValidationOptions, check_machine_file};
+
+    #[test]
+    fn splits_a_project_by_model_through_a_machine_file() {
+        let mut days = DayMap::new();
+        for (day, model, project, tokens) in [
+            ("2026-03-01", "claude-opus-5", "a/a", 5),
+            ("2026-03-02", "claude-opus-5", "a/a", 10),
+            ("2026-03-02", "claude-sonnet-5", "a/a", 20),
+            ("2026-03-02", "claude-sonnet-5", "a/b", 40),
+        ] {
+            let counts = TokenCounts { input_tokens: tokens, cost_usd: Some(1.0), ..TokenCounts::default() };
+            let at = Attribution { project: project.to_owned(), cwd: None };
+            add_model_usage(get_or_create_day(&mut days, Day::parse(day).unwrap()), model, &counts, Some(&at));
+        }
+        let maps = IndexMap::from([("claude_code".to_owned(), days)]);
+        let file = build_machine_data("m", &maps, "UTC", jiff::Timestamp::UNIX_EPOCH, false);
+        let mut json = serde_json::to_value(&file).unwrap();
+        assert!(json["days"]["2026-03-01"]["claude_code"].get("projectModels").is_none(), "one model says it all");
+
+        let split = |json: &serde_json::Value| {
+            let machine = check_machine_file(json, "m.json", ValidationOptions::default()).machine.unwrap();
+            let source = ZonedUsageSource {
+                hostname: machine.hostname,
+                timezone: machine.timezone,
+                last_updated: machine.last_updated,
+                current: true,
+                tag: None,
+                taggable: true,
+                days: machine.days,
+            };
+            let data = merge_usage_sources(&PricingStore::bundled(), vec![source]).provider_data;
+            let breakdown = aggregate_projects(&data, &DateFilter::default());
+            let project = breakdown.projects.iter().find(|p| p.project == "a/a").unwrap();
+            assert_eq!(project.tokens, 35);
+            let models = project.providers[0].models.iter();
+            models.map(|m| (m.model.clone(), m.tokens, m.cost_usd)).collect::<Vec<_>>()
+        };
+        assert_eq!(split(&json), [("Opus 5".to_owned(), 15, 2.0), ("Sonnet 5".to_owned(), 20, 1.0)]);
+        json["days"]["2026-03-02"]["claude_code"]["projectModels"] = serde_json::json!({ "a/a": 1 });
+        assert_eq!(split(&json), [("Opus 5".to_owned(), 5, 1.0)], "an unreadable split costs nothing else");
+    }
 }

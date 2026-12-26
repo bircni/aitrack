@@ -10,7 +10,9 @@ use aitrack_core::data::aggregate::has_unpriced_usage;
 use aitrack_core::data::day_map::merge_all_day_maps;
 use aitrack_core::data::local_data::build_machine_data;
 use aitrack_core::data::project_usage::ProjectBreakdown;
-use aitrack_core::data::trend::{Trend, month_forecast, trend};
+use aitrack_core::data::trend::{
+    MonthRun, Series, Trend, model_series, month_forecast, month_run, project_series, trend,
+};
 use aitrack_core::data::types::{DayMap, MachineFile};
 use aitrack_core::data::usage_data::{ZonedUsageData, is_cloned, load_merged_provider_data, merge_usage_sources};
 use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
@@ -126,6 +128,17 @@ fn project_entries(breakdown: Option<ProjectBreakdown>) -> Vec<ProjectUsageEntry
                     cost_usd: part.cost_usd,
                     has_cost: part.has_cost,
                     has_unpriced_tokens: part.has_unpriced_tokens,
+                    models: part
+                        .models
+                        .into_iter()
+                        .map(|row| ModelUsage {
+                            model: row.model,
+                            tokens: row.tokens as f64,
+                            cost_usd: row.cost_usd,
+                            has_cost: row.has_cost,
+                            has_unpriced_tokens: row.has_unpriced_tokens,
+                        })
+                        .collect(),
                 })
                 .collect(),
             unattributed: project.unattributed,
@@ -152,6 +165,26 @@ pub struct MonthUsage {
     /// None while there is too little usage to tell.
     pub forecast: Option<f64>,
     pub partial: bool,
+}
+
+/// A model as [`Series`] names it.
+pub type ModelKey = (Option<&'static str>, String);
+
+/// The days that say which models are used now, and how many of them count.
+const LATELY: i64 = 30;
+const LATELY_LEADERS: usize = 3;
+
+/// The models with a colour of their own; a chart cannot tell many more apart.
+pub const LEADERS: usize = 6;
+
+/// What the trends page shows for one span.
+pub struct Trends {
+    pub trend: Trend,
+    pub models: Vec<Series>,
+    pub projects: Vec<Series>,
+    pub leaders: Vec<ModelKey>,
+    pub month: MonthUsage,
+    pub run: MonthRun,
 }
 
 /// What a load read. The popup's own numbers are built from it at once, the rest when it is looked at.
@@ -222,8 +255,26 @@ impl LoadedUsage {
         daily(&merge_all_day_maps(self.data.provider_data.values()), &self.dates(i64::from(YEAR_WEEKS) * 7))
     }
 
-    pub fn trend(&self, days: i64) -> Trend {
-        trend(&self.data.provider_data, days, self.today())
+    pub fn trends(&self, days: i64) -> Trends {
+        let (data, today) = (&self.data.provider_data, self.today());
+        let models = model_series(data, days, today);
+        // Lately's leaders, then the year's: the same models keep their colours whatever the span.
+        let lately = model_series(data, LATELY, today).into_iter().take(LATELY_LEADERS);
+        let mut leaders: Vec<ModelKey> = Vec::new();
+        for series in lately.chain(model_series(data, 364, today)).filter(|s| s.cost > 0.0) {
+            let key = (series.provider, series.name);
+            if leaders.len() < LEADERS && !leaders.contains(&key) {
+                leaders.push(key);
+            }
+        }
+        Trends {
+            trend: trend(data, days, today),
+            models,
+            projects: project_series(data, days, today),
+            leaders,
+            month: self.month(),
+            run: month_run(data, today),
+        }
     }
 
     pub fn month(&self) -> MonthUsage {
@@ -358,8 +409,7 @@ mod tests {
         ProviderDay {
             totals: counts(input, output, cost),
             by_model: IndexMap::from([(model.to_owned(), counts(input, output, cost))]),
-            by_project: None,
-            by_cwd: None,
+            ..ProviderDay::default()
         }
     }
 

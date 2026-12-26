@@ -84,6 +84,7 @@ impl Pane {
     pub const fn go(&mut self, page: Page) {
         self.page = page;
         self.view.scroll_to_top = true;
+        self.view.story = wrapped::Story::START;
     }
 
     /// Frees what was worked out for the pages, for a window that is closed.

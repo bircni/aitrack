@@ -1,4 +1,4 @@
-use crate::data::types::{CountsByKey, DayEntry, DayMap, TokenCounts};
+use crate::data::types::{CountsByKey, DayEntry, DayMap, ModelsByProject, TokenCounts};
 use crate::day::Day;
 
 /// Where a message's usage is counted; `cwd` only for work with no git remote.
@@ -46,8 +46,20 @@ pub fn add_counts_by_key(record: &mut CountsByKey, key: &str, counts: &TokenCoun
     add_token_counts(record.entry(key.to_owned()).or_default(), counts);
 }
 
-pub fn add_project_usage(day: &mut DayEntry, attribution: &Attribution, counts: &TokenCounts) {
+pub fn add_project_model(split: &mut ModelsByProject, project: &str, model: &str, counts: &TokenCounts) {
+    let counts = TokenCounts {
+        input_tokens: counts.input_tokens,
+        output_tokens: counts.output_tokens,
+        cost_usd: counts.cost_usd,
+        has_unpriced_tokens: counts.has_unpriced_tokens,
+        ..TokenCounts::default()
+    };
+    add_counts_by_key(split.entry(project.to_owned()).or_default(), model, &counts);
+}
+
+pub fn add_project_usage(day: &mut DayEntry, model: &str, attribution: &Attribution, counts: &TokenCounts) {
     add_counts_by_key(day.by_project.get_or_insert_default(), &attribution.project, counts);
+    add_project_model(&mut day.project_models, &attribution.project, model, counts);
     if let Some(cwd) = &attribution.cwd {
         add_counts_by_key(day.by_cwd.get_or_insert_default(), cwd, counts);
     }
@@ -60,7 +72,7 @@ pub fn add_model_usage(day: &mut DayEntry, model: &str, counts: &TokenCounts, at
     add_token_counts(day.by_model.entry(model.to_owned()).or_default(), &priced);
     add_token_counts(&mut day.counts, &priced);
     if let Some(attribution) = attribution {
-        add_project_usage(day, attribution, &priced);
+        add_project_usage(day, model, attribution, &priced);
     }
 }
 
@@ -73,6 +85,11 @@ pub fn merge_day_maps(dst: &mut DayMap, source: &DayMap) {
         }
         for (project, counts) in source_day.by_project.iter().flatten() {
             add_counts_by_key(dst_day.by_project.get_or_insert_default(), project, counts);
+        }
+        for (project, models) in &source_day.project_models {
+            for (model, counts) in models {
+                add_project_model(&mut dst_day.project_models, project, model, counts);
+            }
         }
         for (cwd, counts) in source_day.by_cwd.iter().flatten() {
             add_counts_by_key(dst_day.by_cwd.get_or_insert_default(), cwd, counts);
