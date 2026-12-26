@@ -113,13 +113,13 @@ pub fn period_value(usage: Option<&ProviderUsage>, period: Period) -> Spend {
     usage.map_or_else(Spend::default, |usage| Spend::from(period_usage(usage, period)))
 }
 
-pub fn period_projects(projects: Option<&ProjectUsages>, period: Period) -> &[ProjectUsageEntry] {
-    projects.map_or(&[], |projects| match period {
+pub fn period_projects(projects: &ProjectUsages, period: Period) -> &[ProjectUsageEntry] {
+    match period {
         Period::Today => &projects.today,
         Period::Week => &projects.last7_days,
         Period::Month => &projects.last30_days,
         Period::All => &projects.all_time,
-    })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -589,9 +589,7 @@ mod tests {
         AppState {
             providers,
             refreshing: false,
-            machines: None,
-            projects: None,
-            wrapped: Vec::new(),
+            loaded: None,
             usage_error: None,
             updated_at: None,
             usage_updated_at: None,

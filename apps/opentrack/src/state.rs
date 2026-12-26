@@ -1,9 +1,12 @@
-//! What the popup and cache.json see; cache.json depends on these shapes and key order.
+//! What the popup and cache.json see; cache.json depends on the shapes that can be read back.
 
-use aitrack_core::data::wrapped::Wrapped;
+use std::sync::Arc;
+
 use aitrack_core::quota::{QuotaError, QuotaSnapshot};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+
+use crate::usage::LoadedUsage;
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
 const fn is_false(value: &bool) -> bool {
@@ -44,7 +47,7 @@ pub struct DailyUsage {
     pub has_unpriced_tokens: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderUsage {
     pub today: PeriodUsage,
@@ -57,37 +60,29 @@ pub struct ProviderUsage {
 
 pub type ProviderUsages = IndexMap<String, ProviderUsage>;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProjectProviderEntry {
     pub key: String,
     pub label: String,
     pub tokens: f64,
-    #[serde(rename = "costUSD")]
     pub cost_usd: f64,
     pub has_cost: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
     pub has_unpriced_tokens: bool,
 }
 
 /// `project` is `owner/repo`, `(no remote)`, or `(unattributed)` for what no project explains.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProjectUsageEntry {
     pub project: String,
     pub tokens: f64,
-    #[serde(rename = "costUSD")]
     pub cost_usd: f64,
     pub has_cost: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
     pub has_unpriced_tokens: bool,
     pub providers: Vec<ProjectProviderEntry>,
-    #[serde(default, skip_serializing_if = "is_false")]
     pub unattributed: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectUsages {
     pub today: Vec<ProjectUsageEntry>,
     pub last7_days: Vec<ProjectUsageEntry>,
@@ -95,8 +90,7 @@ pub struct ProjectUsages {
     pub all_time: Vec<ProjectUsageEntry>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MachineUsage {
     pub name: String,
     pub timezone: String,
@@ -111,13 +105,9 @@ pub struct MachineUsage {
 #[serde(rename_all = "camelCase")]
 pub struct UsageSummary {
     pub providers: ProviderUsages,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub projects: Option<ProjectUsages>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machines: Option<Vec<MachineUsage>>,
-    /// A recap per year with usage, newest first; left out of cache.json and rebuilt by the first read.
+    /// None until the first load after a start.
     #[serde(skip)]
-    pub wrapped: Vec<Wrapped>,
+    pub loaded: Option<Arc<LoadedUsage>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -148,12 +138,8 @@ pub struct SyncOutcome {
 pub struct AppState {
     pub providers: Vec<ProviderState>,
     pub refreshing: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub machines: Option<Vec<MachineUsage>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub projects: Option<ProjectUsages>,
     #[serde(skip)]
-    pub wrapped: Vec<Wrapped>,
+    pub loaded: Option<Arc<LoadedUsage>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -57,8 +57,9 @@ pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<
         let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period));
         heatmap(ui, &palette, &grid);
         stats(ui, &palette, &grid);
-        if let Some(recap) = state.wrapped.first()
-            && link(ui, &palette, &format!("Your {} Wrapped", recap.year), true).clicked()
+        let recap = view.details(state).and_then(|details| details.wrapped.first().map(|recap| recap.year));
+        if let Some(year) = recap
+            && link(ui, &palette, &format!("Your {year} Wrapped"), true).clicked()
         {
             view.screen = Screen::Wrapped;
             view.wrapped_year = None;
@@ -161,7 +162,7 @@ fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
 
 fn breakdown(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
-    let machines = model.state.machines.as_ref().map_or(0, Vec::len);
+    let machines = view.details(model.state).map_or(0, |details| details.machines.len());
     if view.by == By::Machine && machines == 0 {
         view.by = By::Model;
     }
@@ -347,17 +348,15 @@ fn models(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
 
 fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
-    let projects = model.state.projects.as_ref();
-    let entries = period_projects(projects, view.period);
+    let Some(details) = view.details(model.state) else {
+        empty(ui, &palette, "Projects show after the next refresh.");
+        return;
+    };
+    let entries = period_projects(&details.projects, view.period);
     let spends: Vec<Spend> = entries.iter().map(Spend::from).collect();
     let basis = ShareBasis::new(spends.iter());
     if entries.is_empty() {
-        let message = if projects.is_some() {
-            format!("No project usage {}.", span(view.period))
-        } else {
-            "No project usage yet. Usage is attributed to projects from the next sync or refresh onward.".to_owned()
-        };
-        empty(ui, &palette, &message);
+        empty(ui, &palette, &format!("No project usage {}.", span(view.period)));
         return;
     }
     for (entry, spend) in entries.iter().zip(&spends).take(listed(view)) {
@@ -412,8 +411,7 @@ fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, mach
     }
 }
 
-fn rows(state: &AppState, period: Period) -> Vec<Row> {
-    let machines = state.machines.as_deref().unwrap_or_default();
+fn rows(state: &AppState, machines: &[MachineUsage], period: Period) -> Vec<Row> {
     let mut rows: Vec<Row> = machines
         .iter()
         .enumerate()
@@ -426,9 +424,10 @@ fn rows(state: &AppState, period: Period) -> Vec<Row> {
 fn machines_list(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
     let state = model.state;
-    let machines = state.machines.as_deref().unwrap_or_default();
+    let Some(details) = view.details(state) else { return };
+    let machines = &details.machines;
     let period = view.period;
-    let rows = view.machine_rows.get(model.state, period, || rows(state, period));
+    let rows = view.machine_rows.get(model.state, period, || rows(state, machines, period));
     let basis = ShareBasis::new(rows.iter().map(|r| &r.spend));
     let peak = rows.iter().flat_map(|r| r.daily.iter().map(|d| d.cost_usd)).fold(0.0, f64::max);
     for row in rows.iter() {

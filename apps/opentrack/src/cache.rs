@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::alerts::FiredAlerts;
 use crate::pace::parse_ms;
-use crate::state::{MachineUsage, ProjectUsageEntry, ProjectUsages, ProviderUsage, ProviderUsages, UsageSummary};
+use crate::state::{ProviderUsage, ProviderUsages, UsageSummary};
 
 /// A cache in any other format is ignored.
 pub const CACHE_FORMAT: u64 = 2;
@@ -116,44 +116,6 @@ fn usage_map(value: Option<&Value>) -> ProviderUsages {
         .collect()
 }
 
-fn read_project_entries(value: Option<&Value>) -> Option<Vec<ProjectUsageEntry>> {
-    let entries = value?.as_array()?;
-    let valid = entries.iter().all(|entry| {
-        is_spend(entry)
-            && entry.get("project").is_some_and(Value::is_string)
-            && entry.get("providers").and_then(Value::as_array).is_some_and(|parts| {
-                parts.iter().all(|part| {
-                    is_spend(part)
-                        && part.get("key").is_some_and(Value::is_string)
-                        && part.get("label").is_some_and(Value::is_string)
-                })
-            })
-    });
-    valid.then(|| from(Value::Array(entries.clone()))).flatten()
-}
-
-fn read_projects(value: Option<&Value>) -> Option<ProjectUsages> {
-    let v = value?.as_object()?;
-    Some(ProjectUsages {
-        today: read_project_entries(v.get("today"))?,
-        last7_days: read_project_entries(v.get("last7Days"))?,
-        last30_days: read_project_entries(v.get("last30Days"))?,
-        all_time: read_project_entries(v.get("allTime"))?,
-    })
-}
-
-fn read_machine_usage(value: &Value) -> Option<MachineUsage> {
-    let v = value.as_object()?;
-    let text = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
-    Some(MachineUsage {
-        name: text("name")?,
-        timezone: text("timezone")?,
-        last_updated: text("lastUpdated")?,
-        current: v.get("current")?.as_bool()?,
-        providers: usage_map(v.get("providers")),
-    })
-}
-
 fn is_window(value: &Value) -> bool {
     value.as_object().is_some_and(|w| {
         w.get("id").is_some_and(Value::is_string)
@@ -196,15 +158,10 @@ fn quota_map<T>(value: Option<&Value>, read: impl Fn(&Value, &str) -> Option<T>)
 fn normalize_cached_state(clock: &Clock, raw: &Map<String, Value>) -> CachedState {
     let text = |key: &str| raw.get(key).and_then(Value::as_str).map(str::to_owned);
     let stamp = |key: &str| text(key).filter(|_| is_timestamp(clock, raw.get(key)));
-    let usage = raw.get("usage").and_then(Value::as_object).map(|usage| UsageSummary {
-        providers: usage_map(usage.get("providers")),
-        machines: usage
-            .get("machines")
-            .and_then(Value::as_array)
-            .map(|machines| machines.iter().filter_map(read_machine_usage).collect()),
-        projects: read_projects(usage.get("projects")),
-        wrapped: Vec::new(),
-    });
+    let usage = raw
+        .get("usage")
+        .and_then(Value::as_object)
+        .map(|usage| UsageSummary { providers: usage_map(usage.get("providers")), loaded: None });
     CachedState {
         updated_at: stamp("updatedAt"),
         usage_updated_at: stamp("usageUpdatedAt"),
@@ -265,11 +222,7 @@ mod tests {
             "quotas": { "claude_code": {}, "codex": snapshot(), "x": {} },
             "usage": {
                 "providers": { "claude_code": { "today": {} } },
-                "machines": [
-                    { "name": "old" },
-                    { "name": "work", "timezone": "UTC", "lastUpdated": "", "current": false, "providers": [] },
-                ],
-                "account": { "cursor": { "today": {} } },
+                "machines": [{ "name": "old" }],
             },
             "fired": { "a": "2026-06-01T12:00:00.000Z", "b": 123 },
             "rateLimitedUntil": { "cursor": "soon", "codex": 1_780_315_200_000_i64 },
@@ -278,10 +231,7 @@ mod tests {
             loaded,
             json!({
                 "quotas": { "codex": snapshot() },
-                "usage": {
-                    "providers": {},
-                    "machines": [{ "name": "work", "timezone": "UTC", "lastUpdated": "", "current": false, "providers": {} }],
-                },
+                "usage": { "providers": {} },
                 "fired": { "a": "2026-06-01T12:00:00.000Z" },
                 "rateLimitedUntil": { "codex": 1_780_315_200_000_i64 },
             })
@@ -311,26 +261,6 @@ mod tests {
             quota.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
             assert_eq!(load(&json!({ "format": 2, "quotas": { "codex": quota } }))["quotas"], json!({}));
         }
-    }
-
-    #[test]
-    fn keeps_cached_project_usage_only_when_every_period_is_well_formed() {
-        let entry = json!({
-            "project": "acme/widget", "tokens": 1, "costUSD": 0, "hasCost": false,
-            "providers": [{ "key": "codex", "label": "Codex", "tokens": 1, "costUSD": 0, "hasCost": false }],
-        });
-        let projects = json!({ "today": [entry], "last7Days": [], "last30Days": [], "allTime": [] });
-        let load_projects = |value: Value| {
-            load(&json!({ "format": 2, "usage": { "providers": {}, "projects": value } }))["usage"]["projects"].clone()
-        };
-        assert_eq!(load_projects(projects.clone()), projects);
-        let mut broken = projects.clone();
-        broken["today"][0]["providers"] = json!([{ "key": 1 }]);
-        assert_eq!(load_projects(broken), Value::Null);
-        let mut missing = projects;
-        missing.as_object_mut().unwrap().remove("allTime");
-        assert_eq!(load_projects(missing), Value::Null);
-        assert_eq!(load_projects(json!("nope")), Value::Null);
     }
 
     #[test]

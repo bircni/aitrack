@@ -1,5 +1,6 @@
 //! Usage for the popup, from the same report builder as `aitrack usage`, so the numbers match the CLI.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use aitrack_core::Core;
@@ -13,7 +14,8 @@ use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
 use aitrack_core::data::usage_report::{
     ReportContext, ReportOptions, UsageReport, build_project_breakdown, build_usage_report,
 };
-use aitrack_core::data::wrapped::{wrapped, wrapped_years};
+use aitrack_core::data::wrapped::{Wrapped, wrapped, wrapped_years};
+use aitrack_core::day::Day;
 use aitrack_core::git::pull;
 use aitrack_core::pricing::model_pricing::ModelPricing;
 use aitrack_core::providers::PROVIDERS;
@@ -134,36 +136,72 @@ fn project_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData) -> Proje
     }
 }
 
-/// Same report builder as `aitrack usage`, so the numbers match the CLI.
-pub fn summarize_usage(
-    pricing: &ModelPricing,
-    clock: &Clock,
-    loaded: Option<&ZonedUsageData>,
+/// What a load read. The popup's own numbers are built from it at once, the rest when it is looked at.
+pub struct LoadedUsage {
+    pricing: Arc<ModelPricing>,
+    clock: Clock,
     now: Timestamp,
-) -> UsageSummary {
-    let Some(loaded) = loaded else { return UsageSummary::default() };
-    let context = ReportContext { pricing, clock, now };
-    let last = clock.local_day(now);
-    let dates: Vec<String> = (0..TREND_DAYS).map(|index| last.shift(index - (TREND_DAYS - 1)).to_string()).collect();
-    let machines = loaded
-        .zoned_sources
-        .iter()
-        .map(|source| MachineUsage {
+    data: ZonedUsageData,
+}
+
+/// Everything about usage beyond the totals per provider.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UsageDetails {
+    pub projects: ProjectUsages,
+    pub machines: Vec<MachineUsage>,
+    /// A recap per year with usage, newest first.
+    pub wrapped: Vec<Wrapped>,
+}
+
+impl LoadedUsage {
+    fn context(&self) -> ReportContext<'_> {
+        ReportContext { pricing: &self.pricing, clock: &self.clock, now: self.now }
+    }
+
+    fn today(&self) -> Day {
+        self.clock.local_day(self.now)
+    }
+
+    fn dates(&self) -> Vec<String> {
+        (0..TREND_DAYS).map(|index| self.today().shift(index - (TREND_DAYS - 1)).to_string()).collect()
+    }
+
+    pub fn summary(self) -> UsageSummary {
+        let providers = provider_usages(&self.context(), &self.data, &self.dates());
+        UsageSummary { providers, loaded: Some(Arc::new(self)) }
+    }
+
+    pub fn details(&self) -> UsageDetails {
+        let context = self.context();
+        let dates = self.dates();
+        let machines = self.data.zoned_sources.iter().map(|source| MachineUsage {
             name: source.hostname.clone(),
             timezone: source.timezone.clone(),
             last_updated: source.last_updated.clone(),
             current: source.current,
-            providers: provider_usages(&context, &merge_usage_sources(pricing, vec![source.clone()]), &dates),
-        })
-        .collect();
-    UsageSummary {
-        providers: provider_usages(&context, loaded, &dates),
-        projects: Some(project_usages(&context, loaded)),
-        machines: Some(machines),
-        wrapped: wrapped_years(&loaded.provider_data)
-            .into_iter()
-            .filter_map(|year| wrapped(&loaded.provider_data, year, last))
-            .collect(),
+            providers: provider_usages(&context, &merge_usage_sources(&self.pricing, vec![source.clone()]), &dates),
+        });
+        UsageDetails {
+            machines: machines.collect(),
+            projects: project_usages(&context, &self.data),
+            wrapped: wrapped_years(&self.data.provider_data)
+                .into_iter()
+                .filter_map(|year| wrapped(&self.data.provider_data, year, self.today()))
+                .collect(),
+        }
+    }
+}
+
+impl std::fmt::Debug for LoadedUsage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoadedUsage").field("now", &self.now).finish_non_exhaustive()
+    }
+}
+
+/// Two loads count as different whatever they read.
+impl PartialEq for LoadedUsage {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
     }
 }
 
@@ -207,7 +245,9 @@ fn load_summary(core: &Core, options: &UsageLoadOptions, pulled: impl FnOnce()) 
     let local = local?;
     let pricing = core.pricing().current();
     let loaded = load_merged_provider_data(core, &pricing, &machine_id, Some(&local), Some(&options.providers));
-    Ok(summarize_usage(&pricing, &core.clock, loaded.as_ref().map(|l| &l.zoned), core.clock.now()))
+    Ok(loaded.map_or_default(|loaded| {
+        LoadedUsage { pricing, clock: core.clock.clone(), now: core.clock.now(), data: loaded.zoned }.summary()
+    }))
 }
 
 /// Pulls while this machine's logs are parsed; only the synced files wait for it.
@@ -232,7 +272,6 @@ pub fn load_usage_summary(core: &Core, options: &UsageLoadOptions) -> UsageLoadR
 mod tests {
     use aitrack_core::data::types::{MachineDays, ProviderDay, TokenCounts};
     use aitrack_core::data::usage_data::ZonedUsageSource;
-    use aitrack_core::day::Day;
     use indexmap::IndexMap;
 
     use super::*;
@@ -274,8 +313,17 @@ mod tests {
 
     /// One machine in the viewer's zone.
     fn summarize(data: Days<'_>, zone: &str, now: &str) -> UsageSummary {
-        let loaded = merge_usage_sources(&pricing(), vec![source("laptop", zone, "", true, data)]);
-        summarize_usage(&pricing(), &Clock::in_zone(zone).unwrap(), Some(&loaded), now.parse().unwrap())
+        load(vec![source("laptop", zone, "", true, data)], zone, now)
+    }
+
+    fn load(sources: Vec<ZonedUsageSource>, zone: &str, now: &str) -> UsageSummary {
+        let pricing = Arc::new(pricing());
+        let data = merge_usage_sources(&pricing, sources);
+        LoadedUsage { pricing, clock: Clock::in_zone(zone).unwrap(), now: now.parse().unwrap(), data }.summary()
+    }
+
+    fn details(summary: &UsageSummary) -> UsageDetails {
+        summary.loaded.as_ref().unwrap().details()
     }
 
     #[test]
@@ -330,7 +378,6 @@ mod tests {
         assert_eq!(claude.daily.len(), 126);
         assert_eq!(claude.daily.last().unwrap().date, "2026-06-15");
         assert_eq!(summary.providers["codex"].today, PeriodUsage::default());
-        assert_eq!(summarize_usage(&pricing(), &Clock::system(), None, Timestamp::now()), UsageSummary::default());
     }
 
     #[test]
@@ -342,7 +389,7 @@ mod tests {
             vec![("2026-06-15", attributed), ("2026-06-01", day(20, 10, 0.5, "claude-sonnet-4-6"))],
         )];
         let summary = summarize(data, "UTC", "2026-06-15T12:00:00Z");
-        let projects = summary.projects.unwrap();
+        let projects = details(&summary).projects;
         let today: Vec<(&str, f64)> = projects.today.iter().map(|p| (p.project.as_str(), p.tokens)).collect();
         assert_eq!(today, [("acme/widget", 90.0), ("(unattributed)", 60.0)]);
         assert!(projects.today[1].unattributed);
@@ -360,13 +407,9 @@ mod tests {
             ("cursor", vec![("2026-06-15", day(5, 5, 0.5, "auto"))]),
         ];
         let laptop = vec![("codex", vec![("2026-06-14", day(10, 10, 0.2, "gpt-5"))])];
-        let data = merge_usage_sources(
-            &pricing(),
-            vec![source("desk", "UTC", "2026-06-15T08:00:00Z", false, desk), source("laptop", "UTC", "", true, laptop)],
-        );
-        let now = "2026-06-15T12:00:00Z".parse().unwrap();
-        let summary = summarize_usage(&pricing(), &Clock::in_zone("UTC").unwrap(), Some(&data), now);
-        let machines = summary.machines.unwrap();
+        let sources =
+            vec![source("desk", "UTC", "2026-06-15T08:00:00Z", false, desk), source("laptop", "UTC", "", true, laptop)];
+        let machines = details(&load(sources, "UTC", "2026-06-15T12:00:00Z")).machines;
         let (desk, laptop) = (&machines[0], &machines[1]);
         assert_eq!(
             (desk.name.as_str(), desk.current, desk.last_updated.as_str()),
@@ -396,7 +439,7 @@ mod tests {
             assert_eq!((today.tokens, today.cost_usd, today.has_unpriced_tokens), (12.0, 1.0, true), "{zone}");
             let last = summary.providers["claude_code"].daily.last().unwrap();
             assert_eq!((last.date.as_str(), last.has_unpriced_tokens), (date.as_str(), true), "{zone}");
-            let recaps: Vec<_> = summary.wrapped.iter().map(|w| (w.to.to_string(), w.total.tokens)).collect();
+            let recaps: Vec<_> = details(&summary).wrapped.iter().map(|w| (w.to.to_string(), w.total.tokens)).collect();
             assert_eq!(recaps, [(date, 12)], "{zone}");
         }
     }
