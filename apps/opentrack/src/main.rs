@@ -25,6 +25,7 @@ mod ui;
 mod updater;
 mod usage;
 mod whats_new;
+mod window;
 #[cfg(windows)]
 mod windows;
 

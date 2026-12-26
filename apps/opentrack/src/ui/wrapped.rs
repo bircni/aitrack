@@ -8,31 +8,23 @@ use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Rect, Role, Sense, 
 
 use super::dashboard::mark;
 use super::format::format_percent;
-use super::icons::Glyph;
+use super::pages::{beside, card};
 use super::theme::Palette;
-use super::widgets::{IconButton, bar, empty, fixed, icon_button, section, segmented, strong, text};
-use super::{Frame, Model, Screen, View};
+use super::widgets::{bar, fixed, segmented, strong, text};
+use super::{Frame, Model, View};
 
 /// The years offered, as many as fit beside each other.
 const YEARS: usize = 6;
 
 pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.set_min_height(48.0);
-        if icon_button(ui, &palette, IconButton::new(Glyph::Back, "Back")).clicked() {
-            view.screen = Screen::Dashboard;
-        }
-        ui.label(strong("Wrapped", 15.0, palette.ink));
-    });
     let details = view.details(model.state);
     let recaps = details.as_ref().map_or(&[][..], |details| &details.wrapped);
     let Some(recap) = recaps.iter().find(|r| Some(r.year) == view.wrapped_year).or_else(|| recaps.first()) else {
-        empty(ui, &palette, "No usage to recap yet.");
+        card(ui, &palette, |ui| ui.label(text("No usage to recap yet.", 13.0, palette.ink2)));
         return;
     };
-    section(ui, &palette, |ui| {
+    card(ui, &palette, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         if recaps.len() > 1 {
             let labels: Vec<(i16, String)> = recaps.iter().take(YEARS).map(|r| (r.year, r.year.to_string())).collect();
@@ -45,14 +37,16 @@ pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) 
         }
         headline(ui, &palette, recap);
     });
-    section(ui, &palette, |ui| {
-        ui.spacing_mut().item_spacing.y = 12.0;
+    card(ui, &palette, |ui| {
+        ui.spacing_mut().item_spacing.y = 14.0;
         months(ui, &palette, recap);
         facts(ui, &palette, recap);
     });
-    ranking(ui, frame, "Top models", &recap.models, recap.total.tokens);
+    let top = |ui: &mut Ui| ranking(ui, frame, "Top models", &recap.models, recap.total.tokens);
     if recap.providers.len() > 1 {
-        ranking(ui, frame, "Providers", &recap.providers, recap.total.tokens);
+        beside(ui, top, |ui| ranking(ui, frame, "Providers", &recap.providers, recap.total.tokens));
+    } else {
+        top(ui);
     }
 }
 
@@ -70,7 +64,7 @@ fn headline(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
 
 /// A column per month of the year, the busiest in the strongest colour.
 fn months(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
-    const HEIGHT: f32 = 72.0;
+    const HEIGHT: f32 = 120.0;
     const LABELS: f32 = 16.0;
     const GAP: f32 = 5.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT + LABELS), Sense::hover());
@@ -122,18 +116,16 @@ fn facts(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
         ("Top weekday", recap.busiest_weekday.to_owned(), String::new()),
         ("Projects", projects, String::new()),
     ];
-    for row in facts.chunks(3) {
-        ui.columns(3, |columns| {
-            for (column, (label, value, note)) in columns.iter_mut().zip(row) {
-                column.spacing_mut().item_spacing.y = 3.0;
-                column.label(text(*label, 11.0, palette.ink2));
-                column.label(strong(value, 13.0, palette.ink));
-                if !note.is_empty() {
-                    column.label(text(note, 11.0, palette.ink2));
-                }
+    ui.columns(facts.len(), |columns| {
+        for (column, (label, value, note)) in columns.iter_mut().zip(&facts) {
+            column.spacing_mut().item_spacing.y = 3.0;
+            column.label(text(*label, 11.0, palette.ink2));
+            column.label(strong(value, 14.0, palette.ink));
+            if !note.is_empty() {
+                column.label(text(note, 11.0, palette.ink2));
             }
-        });
-    }
+        }
+    });
 }
 
 fn ranking(ui: &mut Ui, frame: &Frame<'_>, title: &str, items: &[Named], total: u64) {
@@ -141,7 +133,7 @@ fn ranking(ui: &mut Ui, frame: &Frame<'_>, title: &str, items: &[Named], total: 
     if items.is_empty() {
         return;
     }
-    section(ui, &palette, |ui| {
+    card(ui, &palette, |ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.label(strong(title, 13.0, palette.ink));
         for item in items {

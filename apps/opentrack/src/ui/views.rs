@@ -5,6 +5,7 @@ use eframe::egui::{
     WidgetInfo,
 };
 
+use super::charts::heatmap;
 use super::dashboard::mark;
 use super::format::{
     Availability, GRID_WEEKS, INIT_HINT, Period, ShareBasis, Spend, UsageGrid, by_cost_then_tokens, combined_daily,
@@ -15,7 +16,8 @@ use super::format::{
 use super::icons::{Glyph, paint_glyph};
 use super::theme::Palette;
 use super::widgets::{banner, bar, empty, fixed, link, section, segmented, spread, strong, tabs, text};
-use super::{Action, By, Frame, Model, Screen, View, retry_banner};
+use super::window::Page;
+use super::{Action, By, Frame, Model, View, retry_banner};
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
 
 /// The models or projects listed before the rest are asked for.
@@ -54,16 +56,14 @@ pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<
     section(ui, &palette, |ui| {
         ui.spacing_mut().item_spacing.y = 12.0;
         let daily = combined_daily(state.providers.iter().map(|p| p.usage.as_ref()), GRID_WEEKS * 7);
-        let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period));
+        let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period, GRID_WEEKS));
         heatmap(ui, &palette, &grid);
         stats(ui, &palette, &grid);
         let recap = view.details(state).and_then(|details| details.wrapped.first().map(|recap| recap.year));
         if let Some(year) = recap
             && link(ui, &palette, &format!("Your {year} Wrapped"), true).clicked()
         {
-            view.screen = Screen::Wrapped;
-            view.wrapped_year = None;
-            view.scroll_to_top = true;
+            frame.act(Action::OpenWindow(Page::Wrapped));
         }
     });
 }
@@ -83,65 +83,14 @@ fn total(ui: &mut Ui, view: &mut View, model: &Model<'_>, palette: &Palette) {
     segmented(ui, palette, &mut view.period, &options);
 }
 
-/// The heatmap `aitrack show` draws: a column per week, Monday first, with the chosen period lit.
-fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
-    const LABELS: f32 = 26.0;
-    const MONTHS: f32 = 14.0;
-    const GAP: f32 = 3.0;
-    #[expect(clippy::cast_precision_loss, reason = "a few dozen columns and rows")]
-    let at = |index: usize, cell: f32| index as f32 * (cell + GAP);
-    let columns = grid.cells.last().map_or(1, |cell| cell.column + 1).max(GRID_WEEKS);
-    #[expect(clippy::cast_precision_loss, reason = "a few dozen columns")]
-    let cell = (ui.available_width() - LABELS - GAP * (columns - 1) as f32) / columns as f32;
-    let size = Vec2::new(ui.available_width(), MONTHS + at(7, cell) - GAP);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let origin = Pos2::new(rect.left() + LABELS, rect.top() + MONTHS);
-    let ramp = palette.ramp("all");
-    let font = egui::FontId::proportional(9.5);
-    for (column, month) in &grid.months {
-        let place = Pos2::new(origin.x + at(*column, cell), rect.top());
-        ui.painter().text(place, egui::Align2::LEFT_TOP, *month, font.clone(), palette.ink2);
-    }
-    for (row, day) in [(0, "Mon"), (2, "Wed"), (4, "Fri")] {
-        let place = Pos2::new(rect.left(), origin.y + at(row, cell) + cell / 2.0);
-        ui.painter().text(place, egui::Align2::LEFT_CENTER, day, font.clone(), palette.ink2);
-    }
-    let pointer = response.hover_pos();
-    for day in &grid.cells {
-        let min = Pos2::new(origin.x + at(day.column, cell), origin.y + at(day.row, cell));
-        let square = Rect::from_min_size(min, Vec2::splat(cell));
-        let color = if day.level == 0 { palette.track } else { ramp[usize::from(day.level - 1)] };
-        // The days outside the chosen period stay, dimmed, so the period reads against them.
-        let color = if day.lit { color } else { Palette::mix(color, 0.4, palette.surface) };
-        ui.painter().rect_filled(square, CornerRadius::same(3), color);
-        if pointer.is_some_and(|p| square.expand(GAP / 2.0).contains(p)) {
-            let tip = format!("{} · {}", format_day(&day.day.date), day_cost_label(&day.day));
-            response.clone().on_hover_text_at_pointer(tip);
-        }
-    }
-    response.widget_info(|| {
-        let label = grid.peak.as_ref().map_or_else(
-            || format!("Estimated cost per day, last {GRID_WEEKS} weeks, nothing priced"),
-            |day| {
-                format!(
-                    "Estimated cost per day, last {GRID_WEEKS} weeks, peak {} on {}",
-                    format_cost(day.cost_usd),
-                    format_day(&day.date)
-                )
-            },
-        );
-        WidgetInfo::labeled(Role::Image, true, label)
-    });
-}
-
 /// The figures `aitrack show` prints under its heatmap, for the weeks shown here.
-fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
+pub fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
     let days = |count: usize| if count == 1 { "1 day".to_owned() } else { format!("{count} days") };
     let current = format!("{}{}", days(grid.current_streak), if grid.streak_capped { " or more" } else { "" });
     let peak = grid.peak.as_ref();
     let figures = [
         ("Current streak", current, String::new()),
-        ("Longest streak", days(grid.longest_streak), format!("in {GRID_WEEKS} weeks")),
+        ("Longest streak", days(grid.longest_streak), format!("in {} weeks", grid.weeks)),
         (
             "Peak day",
             peak.map_or_else(|| "—".into(), |day| format_day(&day.date)),
@@ -184,7 +133,7 @@ fn breakdown(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>)
     });
 }
 
-fn span(period: Period) -> String {
+pub fn span(period: Period) -> String {
     match period {
         Period::All => "yet".to_owned(),
         Period::Today => "today".to_owned(),
@@ -298,7 +247,7 @@ const fn listed(view: &View) -> usize {
 }
 
 /// What an opened row holds, set apart from the rows around it.
-fn inset(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
+pub fn inset(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
     EguiFrame::new()
         .fill(palette.card)
         .corner_radius(CornerRadius::same(8))
@@ -311,7 +260,7 @@ fn inset(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
 }
 
 /// A provider's name and spend, one line of an opened row.
-fn provider_spend_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, label: &str, spend: &Spend) {
+pub fn provider_spend_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, label: &str, spend: &Spend) {
     let palette = frame.palette;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
@@ -377,14 +326,14 @@ fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) 
 
 /// A machine in the machine breakdown, worked out once per state and period.
 pub struct Row {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
     /// Its index in the state's machines.
-    machine: usize,
-    parts: Vec<(String, Spend)>,
-    spend: Spend,
-    daily: Vec<DailyUsage>,
-    models: Vec<ModelUsage>,
+    pub machine: usize,
+    pub parts: Vec<(String, Spend)>,
+    pub spend: Spend,
+    pub daily: Vec<DailyUsage>,
+    pub models: Vec<ModelUsage>,
 }
 
 fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, machine: usize, period: Period) -> Row {
@@ -411,7 +360,7 @@ fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, mach
     }
 }
 
-fn rows(state: &AppState, machines: &[MachineUsage], period: Period) -> Vec<Row> {
+pub fn rows(state: &AppState, machines: &[MachineUsage], period: Period) -> Vec<Row> {
     let mut rows: Vec<Row> = machines
         .iter()
         .enumerate()
@@ -459,7 +408,7 @@ fn machines_list(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<
 }
 
 /// Whether the machine's numbers are current, and its local time when that differs from here.
-fn machine_status(ui: &mut Ui, model: &Model<'_>, palette: &Palette, machine: &MachineUsage) {
+pub fn machine_status(ui: &mut Ui, model: &Model<'_>, palette: &Palette, machine: &MachineUsage) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (status, stale) = sync_status(model.clock, machine, model.now);
@@ -474,7 +423,7 @@ fn machine_status(ui: &mut Ui, model: &Model<'_>, palette: &Palette, machine: &M
 }
 
 /// The 30-day heatmap strip; one scale for every machine, so a busy day looks busy next to the others.
-fn strip(ui: &mut Ui, palette: &Palette, daily: &[DailyUsage], peak: f64) {
+pub fn strip(ui: &mut Ui, palette: &Palette, daily: &[DailyUsage], peak: f64) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::hover());
     let cell = (rect.width() - 2.0 * 29.0) / 30.0;
     let ramp = palette.ramp("all");
@@ -510,7 +459,7 @@ fn strip(ui: &mut Ui, palette: &Palette, daily: &[DailyUsage], peak: f64) {
 }
 
 /// The open row: each provider's spend and the machine's top models.
-fn machine_details(ui: &mut Ui, period: Period, state: &AppState, frame: &Frame<'_>, row: &Row) {
+pub fn machine_details(ui: &mut Ui, period: Period, state: &AppState, frame: &Frame<'_>, row: &Row) {
     let palette = frame.palette;
     if row.parts.is_empty() {
         ui.label(text(format!("No usage · {}", period.label()), 12.0, palette.ink2));

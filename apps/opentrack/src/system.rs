@@ -20,7 +20,7 @@ static DASHBOARDS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../provider-dashboards.json")).expect("provider-dashboards.json")
 });
 
-pub fn open_dashboard(provider: &str) -> Result<(), String> {
+pub fn open_provider_page(provider: &str) -> Result<(), String> {
     let url = DASHBOARDS.get(provider).ok_or_else(|| format!("No dashboard for {provider}"))?;
     open::that_detached(url).map_err(|error| error.to_string())
 }

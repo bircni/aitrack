@@ -234,12 +234,16 @@ fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> String {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
-    Back,
     ChevronDown,
     ChevronUp,
     Close,
     Laptop,
     Compact,
+    Grid,
+    Layers,
+    Folder,
+    Gauge,
+    Calendar,
     Refresh,
     Sliders,
     Sync,
@@ -247,7 +251,6 @@ pub enum Glyph {
 
 fn glyph_lines(glyph: Glyph) -> Polylines {
     match glyph {
-        Glyph::Back => parse("m14.5 5-7 7 7 7"),
         Glyph::ChevronDown => parse("m6 9 6 6 6-6"),
         Glyph::ChevronUp => parse("m6 15 6-6 6 6"),
         Glyph::Close => parse("M7 7 17 17M17 7 7 17"),
@@ -262,6 +265,16 @@ fn glyph_lines(glyph: Glyph) -> Polylines {
             lines.push(circle(16.0, 7.0, 2.0));
             lines.push(circle(10.0, 17.0, 2.0));
             lines
+        }
+        Glyph::Grid => [(4.0, 4.0), (13.5, 4.0), (4.0, 13.5), (13.5, 13.5)]
+            .iter()
+            .flat_map(|(x, y)| parse(&rounded_rect(*x, *y, 6.5, 6.5, 1.5)))
+            .collect(),
+        Glyph::Layers => parse("M12 3.5 21 8.5 12 13.5 3 8.5ZM3.5 12.5 12 17 20.5 12.5M3.5 16.5 12 21 20.5 16.5"),
+        Glyph::Folder => parse("M3.5 18V6.5H9.5L12 9H20.5V18Z"),
+        Glyph::Gauge => parse("M4.5 17.5a8.5 8.5 0 1 1 15 0M12 13.5 15.5 9"),
+        Glyph::Calendar => {
+            [parse(&rounded_rect(4.0, 5.5, 16.0, 14.5, 2.0)), parse("M4 10h16M8.5 3.5v4M15.5 3.5v4")].concat()
         }
         Glyph::Compact => [parse(&rounded_rect(4.0, 4.0, 16.0, 16.0, 2.0)), parse("M4 12h16")].concat(),
     }
