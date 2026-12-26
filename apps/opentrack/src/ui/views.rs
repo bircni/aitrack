@@ -1,13 +1,13 @@
 //! What the pages about usage share: streaks, a machine's row, and the inside of an opened row.
 
 use aitrack_core::data::budget::{BudgetLevel, budget_status};
-use aitrack_core::display::wrapped::days_label;
+use aitrack_core::display::format::days_label;
 use eframe::egui::{
     self, Align, CornerRadius, Frame as EguiFrame, Layout, Margin, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo,
 };
 
 use super::format::{
-    Period, Spend, UsageGrid, YEAR_WEEKS, by_cost_then_tokens, combined_daily, day_cost_label, format_cost, format_day,
+    Period, Spend, UsageGrid, by_cost_then_tokens, combined_daily, day_cost_label, format_cost, format_day,
     format_percent, intensity_level, partial_note, period_usage, spend_reading, sync_status, total_spend, zone_clock,
 };
 use super::limits::mark;
@@ -16,6 +16,7 @@ use super::widgets::{bar, spread, strong, text};
 use super::{Frame, Model};
 use crate::settings::Settings;
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
+use crate::usage::YEAR_WEEKS;
 
 /// The figures `aitrack show` prints under its heatmap, for the weeks shown here.
 pub fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {

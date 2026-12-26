@@ -6,7 +6,7 @@ use super::provider_stats::provider_stats;
 use super::stats::{compute_model_stats, format_month_label, format_peak_date};
 use crate::data::types::DayMap;
 use crate::day::Day;
-use crate::display::format::{fmt, fmt_usd_cost};
+use crate::display::format::{days_label, fmt, fmt_usd_cost};
 use crate::display::model_names::display_model_name;
 use crate::providers::{cost_column_label, provider_label};
 
@@ -37,10 +37,6 @@ fn cell(label: &str, value: String, sub: Option<String>) -> StatCell {
     StatCell { label: label.to_owned(), value, sub }
 }
 
-fn days(n: u64) -> String {
-    format!("{n} day{}", if n == 1 { "" } else { "s" })
-}
-
 /// Days off the grid stay out of the intensity percentile, or a busy old year washes out the visible one.
 pub fn build_provider_section_view_model(
     key: &str,
@@ -51,7 +47,7 @@ pub fn build_provider_section_view_model(
     let stats = provider_stats(days_map, today);
     let totals: Vec<u64> = days_map
         .iter()
-        .map(|(date, e)| (date, e.counts.input_tokens + e.counts.output_tokens))
+        .map(|(date, e)| (date, e.counts.tokens()))
         .filter(|(date, total)| *total > 0 && visible(date))
         .map(|(_, total)| total)
         .collect();
@@ -93,8 +89,8 @@ pub fn build_provider_section_view_model(
                 month.map_or_else(|| "—".to_owned(), |m| format_month_label(&m.month)),
                 month.map(|m| tokens(m.tokens)),
             ),
-            cell("CURRENT STREAK", days(stats.current_streak), None),
-            cell("LONGEST STREAK", days(stats.longest_streak), None),
+            cell("CURRENT STREAK", days_label(stats.current_streak), None),
+            cell("LONGEST STREAK", days_label(stats.longest_streak), None),
         ],
     }
 }

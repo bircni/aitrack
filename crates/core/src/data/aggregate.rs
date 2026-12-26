@@ -18,7 +18,7 @@ pub struct TokenTotals {
 pub fn sum_day_map(days: &DayMap) -> TokenTotals {
     let mut totals = TokenTotals::default();
     for day in days.values() {
-        if day.counts.input_tokens + day.counts.output_tokens > 0 {
+        if day.counts.tokens() > 0 {
             totals.days += 1;
         }
         totals.input_tokens += day.counts.input_tokens;
@@ -112,7 +112,7 @@ pub fn aggregate_models(days: &DayMap, filter: &DateFilter) -> IndexMap<String, 
             continue;
         }
         for (model, counts) in &day.by_model {
-            if counts.input_tokens + counts.output_tokens == 0 && counts.cost_usd.is_none() {
+            if counts.tokens() == 0 && counts.cost_usd.is_none() {
                 continue;
             }
             let agg = by_model.entry(model.clone()).or_default();

@@ -1,6 +1,6 @@
 pub use aitrack_pricing::timestamp::iso_millis;
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 
 use crate::day::Day;
 
@@ -71,23 +71,29 @@ impl Clock {
         instant.to_zoned_datetime(self.zone.clone()).date().into()
     }
 
-    /// The local day of a log timestamp, or `None` when `new Date(text)` would be invalid.
+    /// The local day of a log timestamp, or `None` when it is not a time.
     #[must_use]
     pub fn parse_local_day(&self, text: &str) -> Option<Day> {
         self.parse_timestamp(text).map(|instant| self.local_day(instant))
     }
 
-    /// `new Date(text)` for the ISO forms the logs use.
+    /// The ISO forms the logs use.
     ///
     /// A date alone is UTC midnight, a date and time without an offset is local time, and a day
-    /// up to 31 rolls into the next month as V8 does (`2026-02-30` is March 2).
+    /// up to 31 rolls into the next month (`2026-02-30` is March 2).
     #[must_use]
     pub fn parse_timestamp(&self, text: &str) -> Option<Timestamp> {
         aitrack_pricing::timestamp::parse_timestamp(text, &self.zone)
     }
 }
 
-/// `new Date(ms)`: the instant `ms` milliseconds after the epoch, `None` when it is not one jiff can hold.
+/// `now`, or just after `previous` when a clock ran ahead, so a change wins over the one it replaces.
+#[must_use]
+pub fn dated_after(previous: Timestamp, now: Timestamp) -> Timestamp {
+    previous.checked_add(1.millisecond()).map_or(now, |after| after.max(now))
+}
+
+/// The instant `ms` milliseconds after the epoch, `None` when jiff cannot hold it.
 #[must_use]
 pub fn from_millis(ms: f64) -> Option<Timestamp> {
     if !ms.is_finite() {
@@ -95,7 +101,7 @@ pub fn from_millis(ms: f64) -> Option<Timestamp> {
     }
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "drops the fraction as Date does; anything out of range saturates and is rejected below"
+        reason = "drops the fraction; anything out of range saturates and is rejected below"
     )]
     let ms = ms as i64;
     Timestamp::from_millisecond(ms).ok()
@@ -118,7 +124,7 @@ mod tests {
     use super::{Clock, calendar_date_in_zone, iso_millis};
 
     #[test]
-    fn parses_timestamps_as_node_does_in_every_fixture_zone() {
+    fn parses_timestamps_as_recorded_in_every_fixture_zone() {
         let rows: Vec<(String, String, Option<i64>, Option<String>)> =
             serde_json::from_str(include_str!("../tests/fixtures/parsing/timestamps.json")).unwrap();
         for (text, zone, millis, day) in rows {

@@ -75,7 +75,7 @@ struct Totals {
 
 impl Totals {
     fn add(&mut self, counts: &TokenCounts) {
-        self.tokens += counts.input_tokens + counts.output_tokens;
+        self.tokens += counts.tokens();
         if let Some(cost) = counts.cost_usd {
             self.cost_usd += cost;
             self.has_cost = true;
@@ -93,7 +93,7 @@ struct Accumulator {
 }
 
 fn accumulate(accumulators: &mut IndexMap<String, Accumulator>, project: &str, provider: &str, counts: &TokenCounts) {
-    if counts.input_tokens + counts.output_tokens == 0 && counts.cost_usd.is_none() {
+    if counts.tokens() == 0 && counts.cost_usd.is_none() {
         return;
     }
     let accumulator = accumulators.entry(project.to_owned()).or_default();
@@ -135,8 +135,7 @@ fn to_usage(project: &str, accumulator: &Accumulator) -> ProjectUsage {
 
 /// What the day's project split leaves unexplained, attributed to nobody.
 fn remainder(day: &DayEntry, attributed: &TokenCounts) -> Option<TokenCounts> {
-    let tokens = i128::from(day.counts.input_tokens + day.counts.output_tokens)
-        - i128::from(attributed.input_tokens + attributed.output_tokens);
+    let tokens = i128::from(day.counts.tokens()) - i128::from(attributed.tokens());
     if tokens <= 0 {
         return None;
     }

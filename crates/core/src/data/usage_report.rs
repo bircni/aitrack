@@ -402,7 +402,7 @@ fn compare_reports(current: &UsageReport, previous: &UsageReport) -> UsageCompar
             .partial_cmp(&a.cost_usd.delta.abs())
             .unwrap_or(Ordering::Equal)
             .then(b.tokens.delta.abs().partial_cmp(&a.tokens.delta.abs()).unwrap_or(Ordering::Equal))
-            .then_with(|| format!("{}\0{}", a.provider_key, a.model).cmp(&format!("{}\0{}", b.provider_key, b.model)))
+            .then_with(|| (&a.provider_key, &a.model).cmp(&(&b.provider_key, &b.model)))
     });
     UsageComparison {
         previous_window_label: previous.window_label.clone(),

@@ -17,9 +17,10 @@ pub struct ProviderTrend {
     /// Cost per day, oldest first.
     pub days: Vec<f64>,
     pub cost: f64,
+    /// Some usage has no price, so the cost is too low.
+    pub partial: bool,
     /// Over the same number of days before.
     pub previous: f64,
-    /// Some usage of the days before has no price.
     pub previous_partial: bool,
 }
 
@@ -31,8 +32,8 @@ pub struct Trend {
     pub cost: f64,
     /// `None` unless usage reaches back to the first of the days before.
     pub previous: Option<f64>,
-    /// Some usage in `start..=end` has no price, so the costs are too low.
     pub partial: bool,
+    pub previous_partial: bool,
 }
 
 fn first_day(data: &ProviderData) -> Option<Day> {
@@ -48,17 +49,16 @@ fn cost_on(days: &DayMap, day: Day) -> f64 {
 #[must_use]
 pub fn trend(data: &ProviderData, length: i64, today: Day) -> Trend {
     let start = today.shift(1 - length);
-    let mut partial = false;
     let providers: Vec<ProviderTrend> = known_days(data)
         .map(|(provider, map)| {
             let days: Vec<f64> = (0..length).map(|index| cost_on(map, start.shift(index))).collect();
             let unpriced = |from: Day, to: Day| {
                 map.iter().any(|(day, e)| (from..=to).contains(day) && has_unpriced_usage(&e.counts))
             };
-            partial |= unpriced(start, today);
+            let partial = unpriced(start, today);
             let previous = (1..=length).map(|index| cost_on(map, start.shift(-index))).sum();
             let previous_partial = unpriced(start.shift(-length), start.shift(-1));
-            ProviderTrend { provider, cost: days.iter().sum(), days, previous, previous_partial }
+            ProviderTrend { provider, cost: days.iter().sum(), days, partial, previous, previous_partial }
         })
         .collect();
     let covered = first_day(data).is_some_and(|first| first <= start.shift(-length));
@@ -67,8 +67,9 @@ pub fn trend(data: &ProviderData, length: i64, today: Day) -> Trend {
         end: today,
         cost: providers.iter().map(|p| p.cost).sum(),
         previous: covered.then(|| providers.iter().map(|p| p.previous).sum()),
+        partial: providers.iter().any(|p| p.partial),
+        previous_partial: providers.iter().any(|p| p.previous_partial),
         providers,
-        partial,
     }
 }
 
@@ -116,9 +117,9 @@ mod tests {
         assert_eq!(trend(&steady(today, 59, 2.0), 30, today).previous, None);
         data["codex"][&today].counts.cost_usd = None;
         let unpriced = trend(&data, 30, today);
-        assert!(unpriced.partial && !unpriced.providers[0].previous_partial);
+        assert!(unpriced.providers[0].partial && unpriced.partial && !unpriced.previous_partial);
         data["codex"][&day("2026-02-08")].counts.cost_usd = None;
-        assert!(trend(&data, 30, today).providers[0].previous_partial);
+        assert!(trend(&data, 30, today).previous_partial);
     }
 
     #[test]

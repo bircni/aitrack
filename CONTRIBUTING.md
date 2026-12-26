@@ -45,7 +45,7 @@ crates/
   cli/                The `aitrack` binary (clap)
   xtask/              `cargo xtask`: pricing pack, release, packaging and publishing
 apps/
-  opentrack/          Native popup (egui): tray, polling, alerts, settings, updater, on aitrack-core
+  opentrack/          Popup and window (egui): tray, polling, alerts, settings, updater, on aitrack-core
 npm/aitrack/          The npm launcher; one platform package per target is generated at release
 .githooks/            commit-msg: the Conventional Commits check
 ```

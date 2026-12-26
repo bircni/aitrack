@@ -1,4 +1,4 @@
-//! The popup, drawn from the service's state; what the user asks for comes back as [`Action`]s.
+//! The popup and the dashboard window, drawn from the service's state; what the user asks for comes back as [`Action`]s.
 
 mod charts;
 pub mod format;

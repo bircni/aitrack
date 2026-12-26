@@ -1,12 +1,12 @@
 //! A calendar year as a recap, the same one `aitrack wrapped` prints.
 
 use aitrack_core::data::wrapped::{Named, Wrapped};
-use aitrack_core::display::format::fmt_count;
+use aitrack_core::display::format::{days_label, fmt_count};
 use aitrack_core::display::heatmap::stats::{format_month_label, format_peak_date};
-use aitrack_core::display::wrapped::{cost_label, days_label, growth_label};
+use aitrack_core::display::wrapped::{cost_label, growth_label};
 use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo};
 
-use super::format::format_percent;
+use super::format::{format_day, format_percent};
 use super::limits::mark;
 use super::pages::{beside, card};
 use super::theme::Palette;
@@ -107,8 +107,7 @@ fn months(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
 
 fn facts(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
     let busiest = &recap.busiest_day;
-    let day = format_peak_date(busiest.date);
-    let day = day.split(',').next().unwrap_or_default().to_owned();
+    let day = format_day(&busiest.date.to_string());
     let projects = if recap.project_count > 0 { recap.project_count.to_string() } else { "—".to_owned() };
     let facts = [
         ("Active days", recap.active_days.to_string(), format!("of {}", recap.calendar_days)),

@@ -185,50 +185,27 @@ fn check_provider_day(
     {
         return Err(format!("{path}.totals.costUSD must equal the sum of byModel.costUSD"));
     }
-    let by_project = match value.get("byProject") {
-        None => None,
-        Some(v) => {
-            let projects = v.as_object().ok_or_else(|| format!("{path}.byProject must be an object"))?;
-            Some(check_counts_by_key(projects, path, "byProject")?)
-        }
-    };
-    Ok(ProviderDay { by_model, totals, by_project, by_cwd: None })
+    Ok(ProviderDay { by_model, totals, by_project: None, by_cwd: None }) // `byCwd` is in memory only.
 }
 
-/// The first problem with a day's `byProject`, which is optional detail and never worth losing the day over.
-fn projects_problem(value: &Value, path: &str) -> Option<String> {
-    let Some(projects) = value.as_object() else { return Some(format!("{path}.byProject must be an object")) };
-    check_counts_by_key(projects, path, "byProject").err()
+fn check_projects(value: &Value, path: &str) -> Result<CountsByKey, String> {
+    let projects = value.as_object().ok_or_else(|| format!("{path}.byProject must be an object"))?;
+    check_counts_by_key(projects, path, "byProject")
 }
 
 fn schema_version(file: &Map<String, Value>) -> u64 {
     file.get("schemaVersion").and_then(token_count).filter(|v| *v > 0).unwrap_or(1)
 }
 
-/// Brings a parsed file up to version 2, the oldest one written; v1 files gain `timezone: "unknown"` and `dayBucket: "local"`.
-fn apply_migrations(file: &Map<String, Value>) -> Result<(Map<String, Value>, u32), (String, Failure)> {
+/// The version to treat a file as: at least 2, as what version 1 lacks has a default.
+fn supported_version(file: &Map<String, Value>) -> Result<u32, String> {
     let version = schema_version(file);
     let supported = u32::try_from(version).ok().filter(|version| *version <= CURRENT_SCHEMA_VERSION);
-    let Some(supported) = supported else {
-        return Err((
-            format!(
-                "machine file schemaVersion {version} is newer than this aitrack understands (supports up to {CURRENT_SCHEMA_VERSION}); upgrade aitrack"
-            ),
-            Failure::FutureSchema,
-        ));
-    };
-    let mut file = file.clone();
-    if version == 1 {
-        let zone = file
-            .get("timezone")
-            .and_then(Value::as_str)
-            .filter(|z| !z.is_empty())
-            .unwrap_or(UNKNOWN_TIMEZONE)
-            .to_owned();
-        file.insert("timezone".into(), Value::from(zone));
-        file.insert("dayBucket".into(), Value::from("local"));
-    }
-    Ok((file, supported.max(2)))
+    supported.map(|version| version.max(2)).ok_or_else(|| {
+        format!(
+            "machine file schemaVersion {version} is newer than this aitrack understands (supports up to {CURRENT_SCHEMA_VERSION}); upgrade aitrack"
+        )
+    })
 }
 
 /// Validates a parsed machine file, reporting nothing.
@@ -240,11 +217,11 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
         encrypted: false,
     };
     let Some(root) = data.as_object() else { return skip("root must be an object".into(), Failure::Corrupt) };
-    let (migrated, schema_version) = match apply_migrations(root) {
-        Ok(migrated) => migrated,
-        Err((reason, failure)) => return skip(reason, failure),
+    let schema_version = match supported_version(root) {
+        Ok(version) => version,
+        Err(reason) => return skip(reason, Failure::FutureSchema),
     };
-    let non_empty = |key: &str| migrated.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+    let non_empty = |key: &str| root.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
     let Some(hostname) = non_empty("hostname") else {
         return skip("hostname must be a non-empty string".into(), Failure::Corrupt);
     };
@@ -253,11 +230,11 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
     };
     // Tolerated, not required: there is no repair path for another machine's file.
     let timezone = non_empty("timezone").unwrap_or_else(|| UNKNOWN_TIMEZONE.to_owned());
-    let day_bucket = match migrated.get("dayBucket").and_then(Value::as_str) {
+    let day_bucket = match root.get("dayBucket").and_then(Value::as_str) {
         Some("utc") => DayBucket::Utc,
         _ => DayBucket::Local,
     };
-    let Some(raw_days) = migrated.get("days").and_then(Value::as_object) else {
+    let Some(raw_days) = root.get("days").and_then(Value::as_object) else {
         return skip("days must be an object".into(), Failure::Corrupt);
     };
     let mut diagnostics = Vec::new();
@@ -281,22 +258,22 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
             let Some(fields) = data.as_object() else {
                 return skip(format!("{path} must be an object"), Failure::Corrupt);
             };
-            let mut fields = fields.clone();
-            fields.remove("byCwd"); // In memory only; it would go unchecked into the merge otherwise.
-            if let Some(projects) = fields.get("byProject")
-                && let Some(reason) = projects_problem(projects, &path)
-            {
-                fields.remove("byProject");
-                diagnostics.push(Diagnostic::ProjectsDropped {
-                    file: file.to_owned(),
-                    date: date.clone(),
-                    provider: provider.clone(),
-                    reason,
-                });
-            }
-            match check_provider_day(&fields, &path, schema_version, options) {
+            // Optional detail, never worth losing the day over.
+            let by_project = match fields.get("byProject").map(|projects| check_projects(projects, &path)).transpose() {
+                Ok(projects) => projects,
+                Err(reason) => {
+                    diagnostics.push(Diagnostic::ProjectsDropped {
+                        file: file.to_owned(),
+                        date: date.clone(),
+                        provider: provider.clone(),
+                        reason,
+                    });
+                    None
+                }
+            };
+            match check_provider_day(fields, &path, schema_version, options) {
                 Ok(provider_day) => {
-                    provider_days.insert(provider.clone(), provider_day);
+                    provider_days.insert(provider.clone(), ProviderDay { by_project, ..provider_day });
                 }
                 Err(reason) => return skip(reason, Failure::Corrupt),
             }
@@ -311,7 +288,7 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
             day_bucket,
             last_updated,
             // A label is never worth losing the file over.
-            machine_tag: migrated.get("machineTag").and_then(|tag| MachineTag::deserialize(tag).ok()).map(|tag| {
+            machine_tag: root.get("machineTag").and_then(|tag| MachineTag::deserialize(tag).ok()).map(|tag| {
                 // Another machine or a hand can have written it.
                 MachineTag { name: tag.name.as_deref().and_then(tidy_tag), ..tag }
             }),

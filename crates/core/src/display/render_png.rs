@@ -208,7 +208,7 @@ fn draw_section(canvas: &mut Canvas, key: &str, days: &DayMap, weeks: &[Week], b
     for (w, week) in weeks.iter().enumerate() {
         for (d, date) in week.iter().enumerate() {
             let level = date.map_or(0, |date| {
-                let tokens = days.get(&date).map_or(0, |e| e.counts.input_tokens + e.counts.output_tokens);
+                let tokens = days.get(&date).map_or(0, |e| e.counts.tokens());
                 token_intensity_level(tokens, vm.max_tokens)
             });
             canvas.rounded_rect(LEFT + w as f32 * STEP, y + d as f32 * STEP, CELL, 2.0, cells[usize::from(level)]);

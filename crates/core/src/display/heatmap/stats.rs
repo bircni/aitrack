@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::constants::{HEATMAP_WEEKS, RECENT_WINDOW_DAYS};
-use crate::data::types::{DayEntry, DayMap};
+use crate::data::types::DayMap;
 use crate::data::usage_periods::rolling_window;
 use crate::day::Day;
 
@@ -13,12 +13,8 @@ pub const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul",
 /// One grid column: Sunday to Saturday, `None` outside the range.
 pub type Week = [Option<Day>; 7];
 
-const fn tokens(entry: &DayEntry) -> u64 {
-    entry.counts.input_tokens + entry.counts.output_tokens
-}
-
 fn has_activity(days: &DayMap, day: Day) -> bool {
-    days.get(&day).is_some_and(|e| tokens(e) > 0)
+    days.get(&day).is_some_and(|e| e.counts.tokens() > 0)
 }
 
 /// An idle today does not break the streak, since today is still in progress.
@@ -35,7 +31,7 @@ pub fn current_streak(days: &DayMap, today: Day) -> u64 {
 
 #[must_use]
 pub fn longest_streak(days: &DayMap) -> u64 {
-    let mut active: Vec<Day> = days.iter().filter(|(_, e)| tokens(e) > 0).map(|(d, _)| *d).collect();
+    let mut active: Vec<Day> = days.iter().filter(|(_, e)| e.counts.tokens() > 0).map(|(d, _)| *d).collect();
     active.sort_unstable();
     longest_run(active)
 }
@@ -63,7 +59,7 @@ pub struct PeakMonth {
 pub fn peak_month(days: &DayMap) -> Option<PeakMonth> {
     let mut months: IndexMap<String, u64> = IndexMap::new();
     for (date, entry) in days {
-        let total = tokens(entry);
+        let total = entry.counts.tokens();
         if total > 0 {
             *months.entry(date.to_string()[..7].to_owned()).or_default() += total;
         }
@@ -115,12 +111,12 @@ pub fn compute_model_stats(days: &DayMap, today: Day) -> ModelStats {
     let (mut top_all, mut top_recent, mut peak): (Option<ModelTop>, Option<ModelTop>, Option<PeakDay>) =
         (None, None, None);
     for (date, entry) in days {
-        let day_total = tokens(entry);
+        let day_total = entry.counts.tokens();
         if day_total > 0 && peak.as_ref().is_none_or(|p| day_total > p.tokens) {
             peak = Some(PeakDay { date: *date, tokens: day_total });
         }
         for (model, counts) in &entry.by_model {
-            let model_tokens = counts.input_tokens + counts.output_tokens;
+            let model_tokens = counts.tokens();
             if model_tokens == 0 {
                 continue;
             }
