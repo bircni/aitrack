@@ -39,6 +39,8 @@ const FOOTER_HEIGHT: f32 = 48.0;
 pub enum Action {
     Refresh,
     Sync,
+    /// Names a machine, or clears its name.
+    SetTag(String, Option<String>),
     Save(Box<Settings>),
     /// The provider's own web page.
     OpenProviderPage(String),
@@ -172,6 +174,10 @@ pub struct View {
     pub wrapped_year: Option<i16>,
     pub shortcut: Option<String>,
     pub scroll_to_top: bool,
+    /// The machine whose tag is being edited, and the text so far.
+    pub tag_edit: Option<(String, String)>,
+    /// Every tag in use, whatever the pages are narrowed to.
+    pub tags: Vec<String>,
     year: Memo<(), UsageGrid>,
     details: Memo<(), UsageDetails, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
@@ -185,6 +191,8 @@ impl Default for View {
             wrapped_year: None,
             shortcut: None,
             scroll_to_top: false,
+            tag_edit: None,
+            tags: Vec::new(),
             year: Memo::default(),
             details: Memo::default(),
             machine_rows: Memo::default(),

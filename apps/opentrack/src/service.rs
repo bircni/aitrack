@@ -43,6 +43,8 @@ pub trait Deps: Send + Sync {
     fn persist(&self, cache: &CachedState);
     /// Reads only `providers`' logs. The one-line outcome and the machine file it built.
     fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String>;
+    /// Names `machine` in the data repo, or clears its name.
+    fn set_tag(&self, machine: &str, name: Option<&str>) -> Result<(), String>;
     fn save_settings(&self, settings: &Settings) -> Result<(), String>;
     /// Settings the data repo changed, for the shell to show.
     fn on_settings(&self, settings: &Settings);
@@ -93,6 +95,8 @@ struct Inner {
     usage_loaded_for: Option<String>,
     next_pull_at: f64,
     usage_error: Option<String>,
+    tagging: Option<String>,
+    tag_error: Option<(String, String)>,
     syncing: bool,
     sync_result: Option<SyncOutcome>,
 }
@@ -147,6 +151,8 @@ impl<D: Deps> QuotaService<D> {
             usage_loaded_for: None,
             next_pull_at: 0.0,
             usage_error: None,
+            tagging: None,
+            tag_error: None,
             syncing: false,
             sync_result: None,
         };
@@ -258,9 +264,43 @@ impl<D: Deps> QuotaService<D> {
             quota_updated_at: fetched.into_iter().next(),
             usage_empty: usage_empty.then_some(true),
             pull_error: inner.cache.pull_error.clone().filter(|_| inner.settings.pull_synced_data),
+            tagging: inner.tagging.clone(),
+            tag_error: inner.tag_error.clone(),
             syncing: inner.syncing,
             sync_result: inner.sync_result.clone(),
         }
+    }
+
+    /// Waits for a running load to end and marks the next one running, so no scheduled one slips in before it.
+    fn claim_usage(&self) -> Vec<String> {
+        let mut inner = self.lock();
+        while inner.usage_running {
+            inner = self.usage_done.wait(inner).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        inner.usage_running = true;
+        inner.enabled_providers()
+    }
+
+    /// Tags a machine, then reloads: a tag that could not be pushed still counts here.
+    pub fn set_tag(&self, machine: &str, name: Option<&str>) {
+        {
+            let mut inner = self.lock();
+            if inner.tagging.is_some() {
+                return;
+            }
+            inner.tagging = Some(machine.to_owned());
+            inner.tag_error = None;
+        }
+        self.emit();
+        let error = self.deps.set_tag(machine, name).err();
+        let providers = self.claim_usage();
+        self.run_usage(false, providers, None);
+        {
+            let mut inner = self.lock();
+            inner.tagging = None;
+            inner.tag_error = error.map(|error| (machine.to_owned(), error));
+        }
+        self.persist();
     }
 
     /// Push this machine's usage like `aitrack sync`, but of the enabled providers only, then reload
@@ -297,14 +337,7 @@ impl<D: Deps> QuotaService<D> {
                 None
             }
         };
-        let providers = {
-            let mut inner = self.lock();
-            while inner.usage_running {
-                inner = self.usage_done.wait(inner).unwrap_or_else(std::sync::PoisonError::into_inner);
-            }
-            inner.usage_running = true; // Claimed here, so no scheduled load slips in before it.
-            inner.enabled_providers()
-        };
+        let providers = self.claim_usage();
         std::thread::scope(|scope| {
             scope.spawn(|| self.refresh(false));
             self.run_usage(false, providers, local_machine);
@@ -610,6 +643,10 @@ mod tests {
             }
             Ok(("Done! Pushed data/host.json (3 days)".into(), machine()))
         }
+        fn set_tag(&self, machine: &str, name: Option<&str>) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("tag {machine} {name:?}"));
+            if self.sync_fails.load(Ordering::SeqCst) { Err("offline".into()) } else { Ok(()) }
+        }
         fn save_settings(&self, settings: &Settings) -> Result<(), String> {
             self.saved.lock().unwrap().push(settings.clone());
             Ok(())
@@ -676,6 +713,19 @@ mod tests {
         assert!(state.providers[1].usage.is_some());
         assert_eq!(fake.persisted.lock().unwrap().len(), 1);
         assert!(fake.states.lock().unwrap().iter().any(|s| s.refreshing));
+    }
+
+    #[test]
+    fn reloads_usage_after_a_tag_and_says_why_one_failed() {
+        let (fake, service) = harness(Fake::default());
+        service.set_tag("laptop", Some("work"));
+        assert_eq!((service.state().tagging, service.state().tag_error), (None, None));
+        fake.sync_fails.store(true, Ordering::SeqCst);
+        service.set_tag("laptop", None);
+        assert_eq!(service.state().tag_error, Some(("laptop".into(), "offline".into())));
+        assert_eq!(fake.take_calls(), ["tag laptop Some(\"work\")", "tag laptop None"]);
+        assert_eq!(fake.loads.lock().unwrap().len(), 2);
+        assert!(fake.states.lock().unwrap().iter().any(|state| state.tagging.is_some()));
     }
 
     #[test]

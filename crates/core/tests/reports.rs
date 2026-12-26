@@ -367,6 +367,8 @@ fn a_stored_total_with_a_cost_no_model_has_is_not_reported() {
         timezone: "UTC".to_owned(),
         last_updated: String::new(),
         current: true,
+        tag: None,
+        taggable: true,
         days: serde_json::from_str(&format!(r#"{{"2026-04-05":{{"codex":{day}}}}}"#)).unwrap(),
     };
     let loaded = merge_usage_sources(&pricing, vec![source]);
@@ -399,6 +401,8 @@ fn today_is_the_local_day_in_a_zone_without_an_iana_name() {
             timezone: local.timezone,
             last_updated: String::new(),
             current: true,
+            tag: None,
+            taggable: true,
             days: local.days,
         };
         let loaded = merge_usage_sources(&pricing, vec![source]);

@@ -6,7 +6,7 @@ use aitrack_core::quota::{QuotaError, QuotaSnapshot};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::usage::LoadedUsage;
+use crate::usage::{LoadedUsage, Scope};
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
 const fn is_false(value: &bool) -> bool {
@@ -98,6 +98,8 @@ pub struct MachineUsage {
     pub last_updated: String,
     /// The machine opentrack runs on.
     pub current: bool,
+    pub tag: Option<String>,
+    pub taggable: bool,
     pub providers: ProviderUsages,
 }
 
@@ -154,7 +156,29 @@ pub struct AppState {
     pub usage_empty: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull_error: Option<String>,
+    /// The machine whose tag is being saved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tagging: Option<String>,
+    /// The machine whose tag could not be saved, and why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag_error: Option<(String, String)>,
     pub syncing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sync_result: Option<SyncOutcome>,
+}
+
+impl AppState {
+    /// This state with every usage number built from the machines in `scope` alone.
+    pub fn scoped(&self, scope: &Scope) -> Self {
+        let mut state = self.clone();
+        let Some(loaded) = &self.loaded else { return state };
+        let mut summary = loaded.scoped(scope).summary();
+        for provider in &mut state.providers {
+            if let Some(usage) = &mut provider.usage {
+                *usage = summary.providers.shift_remove(&provider.key).unwrap_or_default();
+            }
+        }
+        state.loaded = summary.loaded;
+        state
+    }
 }

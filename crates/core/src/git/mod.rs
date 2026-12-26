@@ -227,14 +227,14 @@ impl Git {
     }
 
     /// A write that was never committed would fail every pull once another machine changes the file.
-    fn drop_uncommitted_shared_settings(&self) {
-        let path = format!(":(literal){SHARED_SETTINGS_PATH}");
+    pub(crate) fn drop_uncommitted(&self, file: &str) {
+        let path = format!(":(literal){file}");
         if self.untimed().run(&["status", "--porcelain", "--", &path]).is_ok_and(|status| status.is_empty()) {
             return;
         }
         let _ = self.untimed().run(&["reset", "--quiet", "--", &path]);
         if self.untimed().run(&["checkout", "--quiet", "--", &path]).is_err() {
-            let _ = std::fs::remove_file(self.repo.join(SHARED_SETTINGS_PATH)); // Never committed.
+            let _ = std::fs::remove_file(self.repo.join(file)); // Never committed.
         }
     }
 }
@@ -381,7 +381,7 @@ pub fn push_pending_commits(core: &Core, guard: &RepoGuard<'_>, git: &Git) -> Re
 /// When the fetch or rebase fails.
 pub fn pull(core: &Core, guard: &RepoGuard<'_>, git: &Git) -> Result<(), GitError> {
     git.abort_rebase_if_in_progress(); // A dead process's rebase would fail everything below, on every run.
-    git.drop_uncommitted_shared_settings();
+    git.drop_uncommitted(SHARED_SETTINGS_PATH);
     let Err(error) = git.run(&["pull", "--ff-only", "--quiet"]) else { return Ok(()) };
     if !matches!(error, GitError::Command { .. }) {
         return Err(error); // A timeout says nothing about an empty remote.
