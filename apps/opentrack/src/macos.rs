@@ -5,7 +5,7 @@
 use std::ptr::NonNull;
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSColor, NSScreen, NSView, NSWindow};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSColor, NSScreen, NSView, NSWindow};
 use objc2_quartz_core::kCACornerCurveContinuous;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -38,6 +38,12 @@ pub fn refresh_shadow(handle: &impl HasWindowHandle) {
     if let Some(window) = ns_window(handle) {
         window.invalidateShadow();
     }
+}
+
+pub fn show_in_dock(show: bool) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let policy = if show { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory };
+    NSApplication::sharedApplication(mtm).setActivationPolicy(policy);
 }
 
 /// The visible frame (no menu bar or Dock) of the screen holding `point`, in top-left physical pixels.

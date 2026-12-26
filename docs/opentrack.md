@@ -39,6 +39,11 @@ where the tokens and their estimated cost went. The left and right arrow keys sw
   `aitrack`'s heatmap, the machine's local time when its timezone differs, and when it last
   synced. A machine that has not synced for three days is marked stale. This machine always shows
   its live logs. Open a machine for its split per provider and its top models.
+- **Dashboard window** — a resizable window with the same numbers in more room: an overview with cost
+  per day for the last 30 days and a year of activity, then pages for models, projects, machines,
+  limits, Wrapped and Settings. Open it with **Dashboard** in the tray menu; it comes back where you
+  left it. Cmd or Ctrl with 1 to 6 picks a page, with comma opens Settings, with R refreshes and with W
+  closes it. Closing it leaves opentrack running in the tray. On macOS it has a Dock icon while open.
 - **Wrapped** — **Your 2026 Wrapped** under the heatmap opens a recap of the year: tokens, estimated
   cost, a bar per month, active days, the longest streak, the busiest day and the top models, the same
   as `aitrack wrapped`. Earlier years with usage can be picked at the top. It counts projects without
@@ -60,9 +65,9 @@ elsewhere. **Keep open** in Settings turns it into a window that stays open and 
 drag it to by its footer. The footer's compact button switches to the
 **compact view**: one line per enabled provider with its session limit, and the limit that needs
 attention when there is one. Closing the window
-hides it; quit from the tray menu or the Quit button in Settings. Escape leaves Settings, and
-otherwise hides the popup, but not a window kept open. Starting opentrack while it is running
-shows the running one's dashboard, or its Settings with `opentrack --settings`.
+hides it; quit from the tray menu or the Quit button in Settings. Escape hides the popup, but not one
+kept open. Settings and What's new open in the dashboard window. Starting opentrack while it is running
+opens the running one's dashboard window, or its Settings with `opentrack --settings`.
 
 ## When something is wrong
 
@@ -144,7 +149,7 @@ with no changes to opentrack shows neither, and development builds show no banne
 Settings and the last snapshot live in the app's data folder
 (`~/Library/Application Support/dev.bircni.opentrack` on macOS, `%APPDATA%\dev.bircni.opentrack` on
 Windows, `~/.local/share/dev.bircni.opentrack` on Linux): `settings.json`, `cache.json` (discarded
-rather than migrated when its format is older), and `opentrack.log`, with the previous run's in
+rather than migrated when its format is older), `window.json` (where the dashboard window was), and `opentrack.log`, with the previous run's in
 `opentrack.log.1`. `settings.json` also remembers, for this machine only, which version's notes
 you were shown. **Export…** next to Logs in Settings zips both logs to a place you choose, for
 attaching to a bug report. There is no account, telemetry or backend. Besides providers and your data repo, opentrack only contacts GitHub: for the update

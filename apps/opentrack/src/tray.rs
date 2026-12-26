@@ -12,15 +12,16 @@ use crate::background::TrayImage;
 use crate::logs::LogOutput;
 use crate::position::Rect;
 use crate::tray_icon::{TrayAppearance, render_tray_icon};
-use crate::ui::Screen;
+use crate::ui::window::Page;
 
 fn listen(bus: &Bus) {
     let menu_bus = bus.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         crate::platform::before_tray_menu();
         match event.id.0.as_str() {
-            "open" => menu_bus.send(Msg::Show(Screen::Dashboard)),
-            "settings" => menu_bus.send(Msg::Show(Screen::Settings)),
+            "open" => menu_bus.send(Msg::Show),
+            "dashboard" => menu_bus.send(Msg::Open(Page::Overview)),
+            "settings" => menu_bus.send(Msg::Open(Page::Settings)),
             "refresh" => menu_bus.send(Msg::Refresh),
             "quit" => menu_bus.send(Msg::Quit),
             _ => {}
@@ -46,6 +47,7 @@ fn build(log: &LogOutput) -> Option<TrayIcon> {
     let menu = Menu::new();
     let items = [
         MenuItem::with_id("open", "Open", true, None),
+        MenuItem::with_id("dashboard", "Dashboard", true, None),
         MenuItem::with_id("refresh", "Refresh", true, None),
         MenuItem::with_id("settings", "Settings…", true, None),
     ];

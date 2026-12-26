@@ -94,11 +94,17 @@ pub fn tabs<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, 
 }
 
 fn banner_frame(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
+    // The popup has no margin of its own; a page of the window does.
+    let margin = if ui.available_width() > super::WIDTH {
+        Margin::ZERO
+    } else {
+        Margin { left: 12, right: 12, top: 0, bottom: 12 }
+    };
     Frame::new()
         .fill(palette.raised)
         .corner_radius(CornerRadius::same(8))
         .inner_margin(Margin::symmetric(10, 8))
-        .outer_margin(Margin { left: 12, right: 12, top: 0, bottom: 12 })
+        .outer_margin(margin)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui);

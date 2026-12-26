@@ -64,6 +64,15 @@ pub fn refresh_shadow(window: &impl HasWindowHandle) {
     let _ = window;
 }
 
+/// The dashboard window is an app like any other, so macOS shows it in the Dock and Cmd+Tab while open.
+#[cfg_attr(not(target_os = "macos"), expect(clippy::missing_const_for_fn, reason = "only macOS does work here"))]
+pub fn show_in_dock(show: bool) {
+    #[cfg(target_os = "macos")]
+    crate::macos::show_in_dock(show);
+    #[cfg(not(target_os = "macos"))]
+    let _ = show;
+}
+
 /// The kept-open window gets a taskbar button so it can be found behind others; the popup has none.
 #[cfg_attr(not(windows), expect(clippy::missing_const_for_fn, reason = "only Windows does work here"))]
 pub fn show_in_taskbar(window: &impl HasWindowHandle, show: bool) {

@@ -1,16 +1,18 @@
 //! The popup, drawn from the service's state; what the user asks for comes back as [`Action`]s.
 
+mod charts;
 mod dashboard;
 pub mod format;
 pub mod icons;
 mod notes;
+mod pages;
 mod settings_screen;
 pub mod theme;
 mod views;
 mod widgets;
+pub mod window;
 mod wrapped;
 
-use std::rc::Rc;
 use std::sync::Arc;
 
 use aitrack_core::time::Clock;
@@ -20,6 +22,7 @@ use self::format::{Period, UsageGrid, freshness_line};
 use self::icons::{Glyph, ProviderMarks};
 use self::theme::Palette;
 use self::widgets::{IconButton, banner, closable_banner, icon_button, link, spin_angle, text};
+use self::window::Page;
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::system::SettingErrors;
@@ -30,14 +33,6 @@ pub const WIDTH: f32 = 340.0;
 /// The height before the first layout measures the content.
 pub const INITIAL_HEIGHT: f32 = 560.0;
 const FOOTER_HEIGHT: f32 = 48.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Screen {
-    Dashboard,
-    Settings,
-    Notes,
-    Wrapped,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -58,7 +53,10 @@ pub enum Action {
     Refresh,
     Sync,
     Save(Box<Settings>),
-    OpenDashboard(String),
+    /// The provider's own web page.
+    OpenProviderPage(String),
+    OpenWindow(Page),
+    CloseWindow,
     Hide,
     Quit,
     CheckUpdate,
@@ -77,7 +75,7 @@ pub enum UpdateCheck {
     Failed(String),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UpdateStatus {
     /// A newer version the latest release offers.
     pub available: Option<String>,
@@ -112,7 +110,35 @@ impl UpdateStatus {
     }
 }
 
-/// What the popup shows; read-only to the drawing code.
+/// What the popup and the window both show.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub state: Arc<AppState>,
+    pub settings: Settings,
+    pub update: UpdateStatus,
+    pub setting_errors: SettingErrors,
+    pub settings_error: Option<String>,
+    pub sync_note: Option<String>,
+}
+
+impl Shown {
+    pub fn model<'a>(&'a self, clock: &'a Clock) -> Model<'a> {
+        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
+        let now = clock.now().as_millisecond() as f64;
+        Model {
+            state: &self.state,
+            settings: &self.settings,
+            clock,
+            now,
+            update: &self.update,
+            setting_errors: &self.setting_errors,
+            settings_error: self.settings_error.as_deref(),
+            sync_note: self.sync_note.as_deref(),
+        }
+    }
+}
+
+/// [`Shown`] at one moment; read-only to the drawing code.
 pub struct Model<'a> {
     pub state: &'a Arc<AppState>,
     pub settings: &'a Settings,
@@ -128,7 +154,7 @@ pub struct Model<'a> {
 /// A value built from one source, kept until the source or the rest of its key changes; the source is
 /// held so its address cannot be reused by a newer one.
 pub struct Memo<K, V, S = AppState> {
-    slot: Option<(Arc<S>, K, Rc<V>)>,
+    slot: Option<(Arc<S>, K, Arc<V>)>,
 }
 
 impl<K, V, S> Default for Memo<K, V, S> {
@@ -138,22 +164,21 @@ impl<K, V, S> Default for Memo<K, V, S> {
 }
 
 impl<K: PartialEq, V, S> Memo<K, V, S> {
-    pub fn get(&mut self, source: &Arc<S>, key: K, build: impl FnOnce() -> V) -> Rc<V> {
+    pub fn get(&mut self, source: &Arc<S>, key: K, build: impl FnOnce() -> V) -> Arc<V> {
         if let Some((held, held_key, value)) = &self.slot
             && Arc::ptr_eq(held, source)
             && *held_key == key
         {
-            return Rc::clone(value);
+            return Arc::clone(value);
         }
-        let value = Rc::new(build());
-        self.slot = Some((Arc::clone(source), key, Rc::clone(&value)));
+        let value = Arc::new(build());
+        self.slot = Some((Arc::clone(source), key, Arc::clone(&value)));
         value
     }
 }
 
-/// What the popup remembers between frames: the screen, tabs, choices and open sections.
+/// What the popup, or the window, remembers between frames.
 pub struct View {
-    pub screen: Screen,
     pub period: Period,
     pub tab: Tab,
     pub by: By,
@@ -163,12 +188,9 @@ pub struct View {
     /// The year recapped; the newest until one is picked.
     pub wrapped_year: Option<i16>,
     pub shortcut: Option<String>,
-    /// The settings sections unfolded, by title.
-    pub open_settings: std::collections::BTreeSet<&'static str>,
     pub scroll_to_top: bool,
-    /// Where Back leaves the release notes for.
-    notes_from: Screen,
     grid: Memo<Period, UsageGrid>,
+    year: Memo<(), UsageGrid>,
     details: Memo<(), UsageDetails, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
 }
@@ -176,7 +198,6 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
-            screen: Screen::Dashboard,
             period: Period::Today,
             tab: Tab::Limits,
             by: By::Model,
@@ -184,10 +205,9 @@ impl Default for View {
             show_all: false,
             wrapped_year: None,
             shortcut: None,
-            open_settings: std::collections::BTreeSet::new(),
             scroll_to_top: false,
-            notes_from: Screen::Dashboard,
             grid: Memo::default(),
+            year: Memo::default(),
             details: Memo::default(),
             machine_rows: Memo::default(),
         }
@@ -196,14 +216,8 @@ impl Default for View {
 
 impl View {
     /// None until this run has read the usage.
-    fn details(&mut self, state: &AppState) -> Option<Rc<UsageDetails>> {
+    fn details(&mut self, state: &AppState) -> Option<Arc<UsageDetails>> {
         state.loaded.as_ref().map(|loaded| self.details.get(loaded, (), || loaded.details()))
-    }
-
-    const fn open_notes(&mut self) {
-        self.notes_from = self.screen;
-        self.screen = Screen::Notes;
-        self.scroll_to_top = true;
     }
 }
 
@@ -240,8 +254,7 @@ pub fn draw(
     handle_keys(ui, view, model, &mut frame);
     let full = ui.max_rect();
     ui.painter().rect_filled(full, CornerRadius::ZERO, palette.surface);
-    let footer = view.screen == Screen::Dashboard;
-    let body_height = full.height() - if footer { FOOTER_HEIGHT } else { 0.0 };
+    let body_height = full.height() - FOOTER_HEIGHT;
     let mut content_height = 0.0;
     ui.allocate_ui_with_layout(Vec2::new(full.width(), body_height), Layout::top_down(Align::Min), |ui| {
         let mut area = ScrollArea::vertical().max_height(body_height).auto_shrink([false, false]);
@@ -260,16 +273,9 @@ pub fn draw(
             fade(ui, output.inner_rect, palette.surface);
         }
     });
-    if footer {
-        footer_bar(
-            ui,
-            view,
-            model,
-            &mut frame,
-            Rect::from_min_max(egui::pos2(full.left(), full.bottom() - FOOTER_HEIGHT), full.max),
-        );
-    }
-    (frame.actions, content_height + if footer { FOOTER_HEIGHT } else { 0.0 })
+    let footer = Rect::from_min_max(egui::pos2(full.left(), full.bottom() - FOOTER_HEIGHT), full.max);
+    footer_bar(ui, model, &mut frame, footer);
+    (frame.actions, content_height + FOOTER_HEIGHT)
 }
 
 /// The cue that more follows, since overlay scrollbars stay hidden until scrolling starts.
@@ -291,15 +297,10 @@ fn handle_keys(ui: &Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
     let (escape, left, right) = ui.input(|i| {
         (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight))
     });
-    if escape && !typing {
-        match view.screen {
-            Screen::Settings | Screen::Wrapped => view.screen = Screen::Dashboard,
-            Screen::Notes => view.screen = view.notes_from,
-            Screen::Dashboard if !model.settings.keep_open => frame.act(Action::Hide),
-            Screen::Dashboard => {}
-        }
+    if escape && !typing && !model.settings.keep_open {
+        frame.act(Action::Hide);
     }
-    if view.screen == Screen::Dashboard && !typing && (left || right) {
+    if !typing && (left || right) {
         let tabs = dashboard::TABS;
         let index = tabs.iter().position(|(tab, _)| *tab == view.tab).unwrap_or(0);
         let step = if right { 1 } else { tabs.len() - 1 };
@@ -319,45 +320,63 @@ fn retry_banner(ui: &mut Ui, frame: &mut Frame<'_>, message: impl Into<String>, 
 }
 
 fn body(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+    app_notices(ui, model, frame);
+    if model.settings.compact {
+        dashboard::compact(ui, model, frame);
+    } else {
+        dashboard::show(ui, view, model, frame);
+    }
+}
+
+/// Everything that needs the user's attention, above a page; whether they asked for the release notes.
+fn notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
+    let state = model.state;
+    let before = frame.actions.len();
+    app_notices(ui, model, frame);
+    if let Some(error) = &state.pull_error {
+        retry_banner(ui, frame, error, || Action::Refresh);
+    }
+    if let Some(result) = state.sync_result.as_ref().filter(|r| !r.ok) {
+        retry_banner(ui, frame, format!("Sync failed: {}", result.message), || Action::Sync);
+    }
+    if let Some(error) = &state.usage_error {
+        retry_banner(ui, frame, format!("Could not read usage: {error}"), || Action::Refresh);
+    }
+    frame.actions[before..].contains(&Action::OpenWindow(Page::Notes))
+}
+
+/// What the app itself has to say: a failed save, an update, a new version.
+fn app_notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     if let Some(error) = model.settings_error {
         retry_banner(ui, frame, format!("Could not save settings: {error}"), || {
             Action::Save(Box::new(model.settings.clone()))
         });
     }
-    if view.screen == Screen::Dashboard {
-        if let Some(version) = &model.update.available {
-            let update = model.update;
-            banner(ui, &palette, |ui| {
-                ui.label(text(update.offer(&format!("opentrack {version}")), 12.0, palette.ink2));
-                if update.install_label().is_some_and(|label| link(ui, &palette, label, true).clicked()) {
-                    frame.act(Action::InstallUpdate);
-                }
-            });
-        } else if let Some(title) = whats_new::banner(model.settings) {
-            let mut open = false;
-            let closed = closable_banner(ui, &palette, |ui| {
-                ui.label(text(title, 12.0, palette.ink2));
-                open = link(ui, &palette, "What's new", true).clicked();
-            });
-            if open {
-                view.open_notes();
+    if let Some(version) = &model.update.available {
+        let update = model.update;
+        banner(ui, &palette, |ui| {
+            ui.label(text(update.offer(&format!("opentrack {version}")), 12.0, palette.ink2));
+            if update.install_label().is_some_and(|label| link(ui, &palette, label, true).clicked()) {
+                frame.act(Action::InstallUpdate);
             }
-            if open || closed {
-                frame.patch(model.settings, whats_new::dismiss);
-            }
+        });
+    } else if let Some(title) = whats_new::banner(model.settings) {
+        let mut open = false;
+        let closed = closable_banner(ui, &palette, |ui| {
+            ui.label(text(title, 12.0, palette.ink2));
+            open = link(ui, &palette, "What's new", true).clicked();
+        });
+        if open {
+            frame.act(Action::OpenWindow(Page::Notes));
         }
-    }
-    match view.screen {
-        Screen::Settings => settings_screen::show(ui, view, model, frame),
-        Screen::Notes => notes::show(ui, view, frame),
-        Screen::Wrapped => wrapped::show(ui, view, model, frame),
-        Screen::Dashboard if model.settings.compact => dashboard::compact(ui, model, frame),
-        Screen::Dashboard => dashboard::show(ui, view, model, frame),
+        if open || closed {
+            frame.patch(model.settings, whats_new::dismiss);
+        }
     }
 }
 
-fn footer_bar(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect) {
+fn footer_bar(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect) {
     let palette = frame.palette;
     let state = model.state;
     ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, palette.rule));
@@ -381,8 +400,7 @@ fn footer_bar(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame
     inner.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.add_space(10.0);
         if icon_button(ui, &palette, IconButton::new(Glyph::Sliders, "Settings")).clicked() {
-            view.screen = Screen::Settings;
-            view.scroll_to_top = true;
+            frame.act(Action::OpenWindow(Page::Settings));
         }
         if icon_button(
             ui,

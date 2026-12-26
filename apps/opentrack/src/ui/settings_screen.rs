@@ -1,37 +1,25 @@
 //! Settings: providers, appearance, tray, alerts, data repo, general and about.
 
-use eframe::egui::{
-    self, Align, Align2, FontId, Frame as EguiFrame, Layout, Margin, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
-};
+use eframe::egui::{self, Align, FontId, Layout, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
 use super::dashboard::mark;
 use super::format::INIT_HINT;
-use super::icons::{Glyph, paint_glyph, square};
+use super::icons::Glyph;
+use super::pages::card;
 use super::theme::{Palette, bold};
 use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};
-use super::{Action, Frame, Model, Screen, UpdateCheck, View};
+use super::{Action, Frame, Model, UpdateCheck, View};
 use crate::settings::{ALERT_THRESHOLDS, Settings};
 use crate::whats_new;
 
 const ROW_HEIGHT: f32 = 32.0;
-const HEAD_HEIGHT: f32 = 40.0;
 
-/// A block under a small heading, as the release notes use.
+/// A titled card, as the release notes use too.
 pub fn group(ui: &mut Ui, palette: &Palette, title: &str, add: impl FnOnce(&mut Ui)) {
-    block(ui, palette, |ui| {
-        ui.add_space(14.0);
-        ui.label(strong(title, 12.0, palette.ink2));
-        ui.add_space(2.0);
-        add(ui);
-        ui.add_space(6.0);
-    });
-}
-
-/// A block under a rule across the popup, like the dashboard's.
-fn block(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
-    ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, palette.rule));
-    EguiFrame::new().inner_margin(Margin::symmetric(16, 0)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    card(ui, palette, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.label(strong(title, 13.0, palette.ink));
+        ui.add_space(8.0);
         add(ui);
     });
 }
@@ -41,42 +29,7 @@ pub fn rule(ui: &mut Ui, palette: &Palette) {
     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, palette.rule));
 }
 
-/// A block that folds to its title and a summary of what it holds; one with an error stays open.
-fn section(
-    ui: &mut Ui,
-    view: &mut View,
-    palette: &Palette,
-    (title, summary): (&'static str, &str),
-    forced_open: bool,
-    add: impl FnOnce(&mut Ui, &mut View),
-) {
-    block(ui, palette, |ui| {
-        let open = forced_open || view.open_settings.contains(title);
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEAD_HEIGHT), Sense::click());
-        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        let painter = ui.painter();
-        painter.text(rect.left_center(), Align2::LEFT_CENTER, title, FontId::new(13.0, bold()), palette.ink);
-        let openness = ui.ctx().animate_bool_with_time(response.id, open, 0.16);
-        let chevron = square(egui::pos2(rect.right() - 7.0, rect.center().y), 14.0);
-        paint_glyph(painter, chevron, Glyph::ChevronDown, palette.ink2, openness * std::f32::consts::PI);
-        if !open {
-            let at = egui::pos2(chevron.left() - 8.0, rect.center().y);
-            painter.text(at, Align2::RIGHT_CENTER, summary, FontId::proportional(11.5), palette.ink2);
-        }
-        response.widget_info(|| WidgetInfo::selected(Role::Button, true, open, title));
-        paint_focus(ui, palette, &response, rect, 6);
-        if response.clicked() && !forced_open && !view.open_settings.remove(title) {
-            view.open_settings.insert(title);
-        }
-        if open {
-            add(ui, view);
-            ui.add_space(4.0);
-        }
-    });
-}
-
-/// One setting under a rule: its label, with `hint` on hover, and `control` on the right; an error
-/// shows below it.
+/// One setting under a rule: its label over a `hint`, and `control` on the right; an error shows below.
 fn line(
     ui: &mut Ui,
     palette: &Palette,
@@ -86,18 +39,21 @@ fn line(
     control: impl FnOnce(&mut Ui),
 ) {
     rule(ui, palette);
-    ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), ROW_HEIGHT),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_min_height(ROW_HEIGHT);
-            let label = ui.label(text(label, 13.0, palette.ink));
-            if let Some(hint) = hint {
-                label.on_hover_text(hint);
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), control);
-        },
-    );
+    let height = if hint.is_some() { ROW_HEIGHT + 16.0 } else { ROW_HEIGHT };
+    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), height), Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_height(height);
+        control(ui);
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.add_space(if hint.is_some() { 6.0 } else { 8.0 });
+                ui.label(text(label, 13.0, palette.ink));
+                if let Some(hint) = hint {
+                    ui.add(egui::Label::new(text(hint, 11.0, palette.ink2)).truncate()).on_hover_text(hint);
+                }
+            });
+        });
+    });
     if let Some(error) = error {
         ui.add(egui::Label::new(text(error, 11.0, palette.crit_text)).wrap());
         ui.add_space(6.0);
@@ -139,37 +95,21 @@ fn switch_line(
     }
 }
 
-fn label_of<'a>(options: &[(&str, &'a str)], value: &str) -> &'a str {
-    options.iter().find(|(v, _)| *v == value).map_or("", |(_, label)| label)
-}
-
-pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
-    let palette = frame.palette;
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.set_min_height(48.0);
-        if icon_button(ui, &palette, IconButton::new(Glyph::Back, "Back")).clicked() {
-            view.screen = Screen::Dashboard;
-        }
-        ui.label(strong("Settings", 15.0, palette.ink));
-    });
-
-    providers(ui, view, model, frame);
-    appearance(ui, view, model, frame);
-    tray(ui, view, model, frame);
-    alerts(ui, view, model, frame);
-    data_repo(ui, view, model, frame);
+/// Whether the release notes were asked for.
+pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
+    providers(ui, model, frame);
+    appearance(ui, model, frame);
+    tray(ui, model, frame);
+    alerts(ui, model, frame);
+    data_repo(ui, model, frame);
     general(ui, view, model, frame);
-    about(ui, view, model, frame);
-    ui.add_space(8.0);
+    about(ui, model, frame)
 }
 
-fn providers(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn providers(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
-    let on: Vec<&str> = settings.providers.iter().filter(|p| p.enabled).map(|p| p.label.as_str()).collect();
-    let summary = if on.is_empty() { "None on".to_owned() } else { on.join(", ") };
-    section(ui, view, &palette, ("Providers", &summary), false, |ui, _| {
+    group(ui, &palette, "Providers", |ui| {
         let count = settings.providers.len();
         for (index, provider) in settings.providers.iter().enumerate() {
             let mut moved = None;
@@ -228,11 +168,10 @@ const RESETS: &[(&str, &str)] = &[("absolute", "Clock time"), ("relative", "Coun
 const TRAY_STYLES: &[(&str, &str)] = &[("icon", "Icon"), ("bars", "Bars")];
 const TRAY_WINDOWS: &[(&str, &str)] = &[("highest", "Most used"), ("session", "Session"), ("weekly", "Weekly")];
 
-fn appearance(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn appearance(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
-    let summary = format!("{} · {}", label_of(THEMES, &settings.theme), label_of(DISPLAYS, &settings.display));
-    section(ui, view, &palette, ("Appearance", &summary), false, |ui, _| {
+    group(ui, &palette, "Appearance", |ui| {
         choice_line(ui, frame, settings, "Theme", settings.theme.as_str(), THEMES, |s, v| v.clone_into(&mut s.theme));
         choice_line(ui, frame, settings, "Limits show", settings.display.as_str(), DISPLAYS, |s, v| {
             v.clone_into(&mut s.display);
@@ -243,7 +182,7 @@ fn appearance(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame
     });
 }
 
-fn tray(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn tray(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
     let auto = if settings.tray_style == "bars" { "All" } else { "Most used" };
@@ -254,8 +193,7 @@ fn tray(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) 
     } else {
         "auto"
     };
-    let summary = format!("{} · {}", label_of(TRAY_STYLES, &settings.tray_style), label_of(&providers, current));
-    section(ui, view, &palette, ("Tray", &summary), false, |ui, _| {
+    group(ui, &palette, "Tray", |ui| {
         choice_line(ui, frame, settings, "Style", settings.tray_style.as_str(), TRAY_STYLES, |s, v| {
             v.clone_into(&mut s.tray_style);
         });
@@ -269,12 +207,10 @@ fn tray(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) 
     });
 }
 
-fn alerts(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn alerts(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
-    let summary =
-        if settings.notifications { format!("At {}% left", settings.alert_threshold) } else { "Off".to_owned() };
-    section(ui, view, &palette, ("Alerts", &summary), false, |ui, _| {
+    group(ui, &palette, "Alerts", |ui| {
         let hint = Some("When a limit is almost used up or will run out");
         switch_line(ui, frame, settings, ("Notify", hint, None), settings.notifications, |s, v| s.notifications = v);
         if settings.notifications {
@@ -292,16 +228,10 @@ fn alerts(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>
     });
 }
 
-fn data_repo(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn data_repo(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
-    let summary = match (settings.pull_synced_data, settings.sync) {
-        (false, false) => "Off",
-        (true, false) => "Other machines",
-        (false, true) => "Settings",
-        (true, true) => "Machines, settings",
-    };
-    section(ui, view, &palette, ("Data repo", summary), false, |ui, _| {
+    group(ui, &palette, "Data repo", |ui| {
         let hint = format!("Pulls your aitrack data repo. Set one up with {INIT_HINT}");
         switch_line(
             ui,
@@ -322,9 +252,7 @@ fn general(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
     let settings = model.settings;
     let login_error = model.setting_errors.launch_at_login.as_deref();
     let shortcut_error = model.setting_errors.global_shortcut.as_deref();
-    let summary = if settings.global_shortcut.is_empty() { "" } else { settings.global_shortcut.as_str() };
-    let failed = login_error.is_some() || shortcut_error.is_some();
-    section(ui, view, &palette, ("General", summary), failed, |ui, view| {
+    group(ui, &palette, "General", |ui| {
         let hint = Some("Stays open when you click elsewhere");
         switch_line(ui, frame, settings, ("Keep open", hint, None), settings.keep_open, |s, v| s.keep_open = v);
         switch_line(ui, frame, settings, ("Start at login", None, login_error), settings.launch_at_login, |s, v| {
@@ -351,10 +279,10 @@ fn general(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
     });
 }
 
-fn about(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
     let palette = frame.palette;
-    block(ui, &palette, |ui| {
-        let mut open_notes = false;
+    let mut open_notes = false;
+    group(ui, &palette, "About", |ui| {
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), ROW_HEIGHT),
             Layout::left_to_right(Align::Center),
@@ -369,7 +297,6 @@ fn about(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>)
             },
         );
         if open_notes {
-            view.open_notes();
             frame.patch(model.settings, whats_new::dismiss);
         }
 
@@ -429,4 +356,5 @@ fn about(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>)
             frame.act(Action::Quit);
         }
     });
+    open_notes
 }

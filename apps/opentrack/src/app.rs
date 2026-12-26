@@ -1,4 +1,4 @@
-//! The window: placing and hiding the popup, routing background events to the UI, and carrying out
+//! The popup: placing and hiding the popup, routing background events to the UI, and carrying out
 //! what the UI asks for.
 
 use std::path::PathBuf;
@@ -18,20 +18,27 @@ use crate::platform;
 use crate::position::{Rect, window_bounds};
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::system::{SettingErrors, System, notify, open_dashboard, open_release_notes};
+use crate::system::{SettingErrors, System, notify, open_provider_page, open_release_notes};
 use crate::tray::Tray;
 use crate::ui::format::refresh_outcome;
 use crate::ui::icons::ProviderMarks;
 use crate::ui::theme::{Palette, install_fonts};
-use crate::ui::{Action, INITIAL_HEIGHT, Model, Screen, UpdateCheck, UpdateStatus, View, WIDTH, draw};
+use crate::ui::window::Page;
+use crate::ui::{Action, INITIAL_HEIGHT, Shown, UpdateCheck, UpdateStatus, View, WIDTH, draw};
 use crate::updater::Updater;
+use crate::window::Window;
 
 /// How long the footer shows the outcome of a sync the user started.
 const SYNC_NOTE_FOR: Duration = Duration::from_secs(6);
 
 pub enum Msg {
     Toggle(Option<Rect>),
-    Show(Screen),
+    /// Brings the popup forward.
+    Show,
+    Open(Page),
+    CloseWindow,
+    /// What the window was asked for; it has no other way to reach the app.
+    Act(Action),
     Refresh,
     Quit,
     State(Arc<AppState>),
@@ -59,7 +66,8 @@ pub struct Bus {
 impl Bus {
     pub fn send(&self, msg: Msg) {
         let _ = self.tx.send(msg);
-        self.ctx.request_repaint();
+        // Not the current viewport, which is the window while it draws.
+        self.ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
 }
 
@@ -77,10 +85,10 @@ pub struct App {
     saves: Sender<(u64, Settings)>,
     /// The newest save sent, so an older one's outcome is ignored.
     save_seq: u64,
-    state: Arc<AppState>,
-    settings: Settings,
+    shown: Shown,
     view: View,
-    marks: ProviderMarks,
+    marks: Arc<ProviderMarks>,
+    window: Window,
     panel: PanelState,
     /// Whether the popup is meant to be on screen.
     visible: bool,
@@ -91,16 +99,13 @@ pub struct App {
     content_height: f32,
     tray: Tray,
     system: System,
-    setting_errors: SettingErrors,
-    settings_error: Option<String>,
     /// What the theme and OS hooks were last set from.
     applied: Option<Settings>,
-    update: UpdateStatus,
     updater: Updater,
     /// What the user started, so its outcome is reported when it ends.
     user_run: Option<Run>,
-    /// What the user's sync ended with, shown until the deadline.
-    sync_note: Option<(String, Instant)>,
+    /// Until when the outcome of the user's sync is shown.
+    sync_note_until: Option<Instant>,
 }
 
 impl App {
@@ -118,8 +123,7 @@ impl App {
         let bus = Bus { tx, ctx: ctx.clone() };
         let show_bus = bus.clone();
         crate::instance::listen(listener, request, move |request| {
-            let screen = if request == Request::Settings { Screen::Settings } else { Screen::Dashboard };
-            show_bus.send(Msg::Show(screen));
+            show_bus.send(Msg::Open(if request == Request::Settings { Page::Settings } else { Page::Overview }));
         });
         let tray = Tray::new(&bus, background.log());
         let system = System::new(&bus, background.log());
@@ -137,9 +141,18 @@ impl App {
         let saved = bus.clone();
         let save_count = background.saver(move |seq, result| saved.send(Msg::Saved(seq, result.map(Box::new))));
         platform::round_corners(cc);
-        let mut app = Self {
+        let shown = Shown {
             state: Arc::new(background.service.state()),
             settings: background.service.settings(),
+            update: UpdateStatus { manual: crate::updater::manual_update(), ..UpdateStatus::default() },
+            setting_errors: SettingErrors::default(),
+            settings_error: None,
+            sync_note: None,
+        };
+        let marks = Arc::new(ProviderMarks::load(&ctx));
+        let mut app = Self {
+            window: Window::new(&data_dir, bus.clone(), shown.clone(), Arc::clone(&marks)),
+            shown,
             background,
             data_dir,
             rx,
@@ -147,23 +160,20 @@ impl App {
             saves: save_count,
             save_seq: 0,
             view: View::default(),
-            marks: ProviderMarks::load(&ctx),
+            marks,
             panel: PanelState::default(),
             visible: false,
             started: false,
             content_height: INITIAL_HEIGHT,
             tray,
             system,
-            setting_errors: SettingErrors::default(),
-            settings_error: None,
             applied: None,
-            update: UpdateStatus { manual: crate::updater::manual_update(), ..UpdateStatus::default() },
             updater,
             user_run: None,
-            sync_note: None,
+            sync_note_until: None,
         };
         app.apply_settings(&ctx, cc);
-        if let Some(settings) = crate::whats_new::on_start(&app.settings, fresh) {
+        if let Some(settings) = crate::whats_new::on_start(&app.shown.settings, fresh) {
             app.act(&ctx, cc, Action::Save(Box::new(settings)));
         }
         app
@@ -212,11 +222,7 @@ impl App {
         ));
     }
 
-    fn show(&mut self, ctx: &egui::Context, screen: Option<Screen>) {
-        if let Some(screen) = screen {
-            self.view.screen = screen;
-            self.view.scroll_to_top = true;
-        }
+    fn show(&mut self, ctx: &egui::Context) {
         // eframe runs no UI frames for a hidden window, so it is placed with the last measured height and
         // shown here; the next frame refits it if the content changed.
         if !self.panel.floating || !self.visible {
@@ -228,17 +234,22 @@ impl App {
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
 
+    fn quit(&self) -> ! {
+        self.window.remember();
+        std::process::exit(0)
+    }
+
     fn hide(&mut self, ctx: &egui::Context) {
         self.visible = false;
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
     }
 
     fn apply_settings(&mut self, ctx: &egui::Context, window: &impl HasWindowHandle) {
-        if self.applied.as_ref() == Some(&self.settings) {
+        if self.applied.as_ref() == Some(&self.shown.settings) {
             return;
         }
-        let old = self.applied.replace(self.settings.clone());
-        let theme = match self.settings.theme.as_str() {
+        let old = self.applied.replace(self.shown.settings.clone());
+        let theme = match self.shown.settings.theme.as_str() {
             "light" => egui::ThemePreference::Light,
             "dark" => egui::ThemePreference::Dark,
             _ => egui::ThemePreference::System,
@@ -246,7 +257,7 @@ impl App {
         ctx.set_theme(theme);
         ctx.set_visuals_of(egui::Theme::Light, Palette::for_dark(false).visuals());
         ctx.set_visuals_of(egui::Theme::Dark, Palette::for_dark(true).visuals());
-        let settings = &self.settings;
+        let settings = &self.shown.settings;
         if old.as_ref().is_none_or(|old| old.keep_open != settings.keep_open) {
             self.panel.floating = settings.keep_open;
             platform::show_in_taskbar(window, settings.keep_open);
@@ -255,8 +266,8 @@ impl App {
             self.system.set_launch_at_login(settings.launch_at_login);
         }
         if old.as_ref().is_none_or(|old| old.global_shortcut != settings.global_shortcut) {
-            self.setting_errors.global_shortcut = self.system.set_shortcut(&settings.global_shortcut);
-            if let Some(error) = &self.setting_errors.global_shortcut {
+            self.shown.setting_errors.global_shortcut = self.system.set_shortcut(&settings.global_shortcut);
+            if let Some(error) = &self.shown.setting_errors.global_shortcut {
                 self.background.log().later(Level::Warn, format!("shortcut failed: {error}"));
             }
         }
@@ -264,15 +275,16 @@ impl App {
 
     /// An equal state keeps the one the UI's caches were built from.
     fn on_state(&mut self, state: Arc<AppState>) {
-        if *state == *self.state {
+        if *state == *self.shown.state {
             return;
         }
-        let was_busy = self.state.syncing || self.state.refreshing;
+        let was_busy = self.shown.state.syncing || self.shown.state.refreshing;
         if was_busy && !(state.syncing || state.refreshing) {
             match self.user_run.take() {
                 Some(Run::Sync) => {
                     if let Some(result) = state.sync_result.as_ref().filter(|r| r.ok) {
-                        self.sync_note = Some((result.message.clone(), Instant::now() + SYNC_NOTE_FOR));
+                        self.shown.sync_note = Some(result.message.clone());
+                        self.sync_note_until = Some(Instant::now() + SYNC_NOTE_FOR);
                     }
                 }
                 Some(Run::Refresh) => {
@@ -281,7 +293,7 @@ impl App {
                 _ => {}
             }
         }
-        self.state = state;
+        self.shown.state = state;
     }
 
     fn receive(&mut self, ctx: &egui::Context, window: &impl HasWindowHandle) {
@@ -289,48 +301,51 @@ impl App {
             match msg {
                 Msg::Toggle(tray) => match self.panel.toggle(self.visible, tray, Instant::now()) {
                     ToggleAction::Hide => self.hide(ctx),
-                    ToggleAction::Show => self.show(ctx, None),
+                    ToggleAction::Show => self.show(ctx),
                     ToggleAction::Ignore => {}
                 },
-                Msg::Show(screen) => self.show(ctx, Some(screen)),
+                Msg::Show => self.show(ctx),
+                Msg::Open(page) => self.window.open(ctx, page),
+                Msg::CloseWindow => self.window.close(ctx),
+                Msg::Act(action) => self.act(ctx, window, action),
                 Msg::Refresh => self.background.refresh_in_background(true),
-                Msg::Quit => std::process::exit(0),
+                Msg::Quit => self.quit(),
                 Msg::State(state) => self.on_state(state),
                 // Edits a failed save left pending are newer than what another machine shared.
-                Msg::Settings(settings) if self.settings_error.is_none() => {
-                    self.settings = *settings;
+                Msg::Settings(settings) if self.shown.settings_error.is_none() => {
+                    self.shown.settings = *settings;
                     self.apply_settings(ctx, window);
                 }
                 Msg::Saved(seq, result) if seq == self.save_seq => match result {
                     Ok(saved) => {
-                        self.settings_error = None;
-                        if *saved != self.settings {
-                            self.settings = *saved;
+                        self.shown.settings_error = None;
+                        if *saved != self.shown.settings {
+                            self.shown.settings = *saved;
                             self.apply_settings(ctx, window);
                         }
                     }
-                    Err(error) => self.settings_error = Some(error),
+                    Err(error) => self.shown.settings_error = Some(error),
                 },
                 Msg::Settings(_) | Msg::Saved(..) => {}
                 Msg::LaunchAtLogin(error) => {
                     if let Some(error) = &error {
                         self.background.log().later(Level::Warn, format!("launch-at-login failed: {error}"));
                     }
-                    self.setting_errors.launch_at_login = error;
+                    self.shown.setting_errors.launch_at_login = error;
                 }
                 Msg::Alert { title, body } => notify(self.background.log().clone(), title, body),
                 Msg::Tray(image) => self.tray.set(image),
                 Msg::UpdateFound(version) => {
-                    self.update.check = if version.is_some() { UpdateCheck::Idle } else { UpdateCheck::Current };
+                    self.shown.update.check = if version.is_some() { UpdateCheck::Idle } else { UpdateCheck::Current };
                     if version.is_none() {
-                        self.update.error = None;
+                        self.shown.update.error = None;
                     }
-                    self.update.available = version;
+                    self.shown.update.available = version;
                 }
-                Msg::UpdateCheckFailed(error) => self.update.check = UpdateCheck::Failed(error),
+                Msg::UpdateCheckFailed(error) => self.shown.update.check = UpdateCheck::Failed(error),
                 Msg::UpdateInstallFailed(error) => {
-                    self.update.installing = false;
-                    self.update.error = Some(error);
+                    self.shown.update.installing = false;
+                    self.shown.update.error = Some(error);
                 }
             }
         }
@@ -349,25 +364,27 @@ impl App {
             Action::Save(settings) => {
                 self.save_seq += 1;
                 let _ = self.saves.send((self.save_seq, (*settings).clone()));
-                self.settings = *settings;
+                self.shown.settings = *settings;
                 self.apply_settings(ctx, window);
             }
-            Action::OpenDashboard(provider) => {
-                if let Err(error) = open_dashboard(&provider) {
+            Action::OpenProviderPage(provider) => {
+                if let Err(error) = open_provider_page(&provider) {
                     let event = format!("dashboard-open failed provider={provider}: {error}");
                     self.background.log().later(Level::Warn, event);
                 }
             }
             Action::Hide => self.hide(ctx),
-            Action::Quit => std::process::exit(0),
+            Action::OpenWindow(page) => self.window.open(ctx, page),
+            Action::CloseWindow => self.window.close(ctx),
+            Action::Quit => self.quit(),
             Action::CheckUpdate => {
-                self.update.check = UpdateCheck::Checking;
+                self.shown.update.check = UpdateCheck::Checking;
                 let (updater, bus) = (self.updater.clone(), self.bus.clone());
                 std::thread::spawn(move || updater.check(&bus, true));
             }
             Action::InstallUpdate => {
-                self.update.installing = true;
-                self.update.error = None;
+                self.shown.update.installing = true;
+                self.shown.update.error = None;
                 self.updater.install(self.bus.clone());
             }
             Action::OpenReleaseNotes => {
@@ -411,12 +428,15 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.hide(ctx);
         }
-        if let Some((_, until)) = &self.sync_note {
-            match until.checked_duration_since(Instant::now()) {
-                Some(left) => ctx.request_repaint_after(left),
-                None => self.sync_note = None,
+        if let Some(until) = self.sync_note_until {
+            if let Some(left) = until.checked_duration_since(Instant::now()) {
+                ctx.request_repaint_after(left);
+            } else {
+                self.sync_note_until = None;
+                self.shown.sync_note = None;
             }
         }
+        self.window.update(ctx, &self.shown);
         if self.visible {
             // The footer's age and reset countdowns move on their own.
             ctx.request_repaint_after(Duration::from_secs(15));
@@ -424,27 +444,14 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.window.register(&ctx);
         if !self.visible {
             return;
         }
-        let ctx = ui.ctx().clone();
         let palette = Palette::for_dark(ctx.theme() == egui::Theme::Dark);
         let clock = Clock::system(); // Each frame, so a changed system zone shows without a restart.
-        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
-        let now = clock.now().as_millisecond() as f64;
-        let (actions, height) = {
-            let model = Model {
-                state: &self.state,
-                settings: &self.settings,
-                clock: &clock,
-                now,
-                update: &self.update,
-                setting_errors: &self.setting_errors,
-                settings_error: self.settings_error.as_deref(),
-                sync_note: self.sync_note.as_ref().map(|(message, _)| message.as_str()),
-            };
-            draw(ui, &mut self.view, &model, &self.marks, palette)
-        };
+        let (actions, height) = draw(ui, &mut self.view, &self.shown.model(&clock), &self.marks, palette);
         for action in actions {
             self.act(&ctx, frame, action);
         }

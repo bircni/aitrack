@@ -51,7 +51,7 @@ pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'
     match view.tab {
         Tab::Limits => {
             for provider in &state.providers {
-                provider_limits(ui, model, frame, provider);
+                section(ui, &palette, |ui| provider_limits(ui, model, frame, provider));
             }
         }
         Tab::Usage => views::usage(ui, view, model, frame, availability),
@@ -64,77 +64,75 @@ pub fn mark(ui: &mut Ui, frame: &Frame<'_>, key: &str, size: f32) {
     frame.marks.paint(ui.painter(), rect, key, color);
 }
 
-fn provider_limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, provider: &ProviderState) {
+pub fn provider_limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, provider: &ProviderState) {
     let palette = frame.palette;
-    section(ui, &palette, |ui| {
-        ui.spacing_mut().item_spacing.y = 12.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            mark(ui, frame, &provider.key, 16.0);
-            ui.label(strong(&provider.label, 14.0, palette.ink));
-            if provider.refreshing {
-                busy_dot(ui, &palette);
-            }
-            if let Some(plan) = provider.quota.as_ref().and_then(|q| q.plan.as_deref()) {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(plan, 12.0, palette.ink2)));
-            }
-        });
-
-        if let (Some(_), Some(quota)) = (&provider.quota_error, &provider.quota) {
-            ui.label(text(
-                format!("Cached limits: {}", format_updated(model.clock, Some(&quota.fetched_at), model.now)),
-                11.0,
-                palette.ink2,
-            ));
+    ui.spacing_mut().item_spacing.y = 12.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        mark(ui, frame, &provider.key, 16.0);
+        ui.label(strong(&provider.label, 14.0, palette.ink));
+        if provider.refreshing {
+            busy_dot(ui, &palette);
         }
-        if let Some(error) = &provider.quota_error {
-            let (line, action) = problem_line(error, model.now, provider.retry_at);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let label = ui.label(text(&line, 11.0, palette.ink2));
-                if line != error.message {
-                    label.on_hover_text(&error.message);
-                }
-                match action {
-                    ProblemAction::Retry => {
-                        if link(ui, &palette, "Retry", true).clicked() {
-                            frame.act(Action::Refresh);
-                        }
-                    }
-                    ProblemAction::Dashboard => {
-                        if link(ui, &palette, "Open dashboard", true).clicked() {
-                            frame.act(Action::OpenDashboard(provider.key.clone()));
-                        }
-                    }
-                }
-            });
-        }
-        let stale = provider.quota_error.is_some();
-        let windows = provider.quota.as_ref().map_or_default(|q| q.windows.as_slice());
-        for window in windows.iter().filter(|w| is_primary_limit(w)) {
-            limit_meter(ui, model, frame, &provider.key, window, stale);
-        }
-        let values = provider.quota.as_ref().map_or_default(|q| q.values.as_slice());
-        if windows.iter().any(|w| !is_primary_limit(w)) || !values.is_empty() {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 10.0;
-                for window in windows.iter().filter(|w| !is_primary_limit(w)) {
-                    small_limit(ui, model, &palette, window, stale);
-                }
-                for value in values {
-                    let shown = if value.format == QuotaFormat::Dollars {
-                        format_cost(value.value)
-                    } else {
-                        format_number(value.value)
-                    };
-                    spread(ui, text(&value.label, 12.0, palette.ink2), text(shown, 12.0, palette.ink));
-                }
-            });
-        }
-        if provider.quota.is_none() && provider.quota_error.is_none() {
-            ui.label(text("Checking limits…", 11.0, palette.ink2));
+        if let Some(plan) = provider.quota.as_ref().and_then(|q| q.plan.as_deref()) {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(plan, 12.0, palette.ink2)));
         }
     });
+
+    if let (Some(_), Some(quota)) = (&provider.quota_error, &provider.quota) {
+        ui.label(text(
+            format!("Cached limits: {}", format_updated(model.clock, Some(&quota.fetched_at), model.now)),
+            11.0,
+            palette.ink2,
+        ));
+    }
+    if let Some(error) = &provider.quota_error {
+        let (line, action) = problem_line(error, model.now, provider.retry_at);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let label = ui.label(text(&line, 11.0, palette.ink2));
+            if line != error.message {
+                label.on_hover_text(&error.message);
+            }
+            match action {
+                ProblemAction::Retry => {
+                    if link(ui, &palette, "Retry", true).clicked() {
+                        frame.act(Action::Refresh);
+                    }
+                }
+                ProblemAction::Dashboard => {
+                    if link(ui, &palette, "Open dashboard", true).clicked() {
+                        frame.act(Action::OpenProviderPage(provider.key.clone()));
+                    }
+                }
+            }
+        });
+    }
+    let stale = provider.quota_error.is_some();
+    let windows = provider.quota.as_ref().map_or_default(|q| q.windows.as_slice());
+    for window in windows.iter().filter(|w| is_primary_limit(w)) {
+        limit_meter(ui, model, frame, &provider.key, window, stale);
+    }
+    let values = provider.quota.as_ref().map_or_default(|q| q.values.as_slice());
+    if windows.iter().any(|w| !is_primary_limit(w)) || !values.is_empty() {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            for window in windows.iter().filter(|w| !is_primary_limit(w)) {
+                small_limit(ui, model, &palette, window, stale);
+            }
+            for value in values {
+                let shown = if value.format == QuotaFormat::Dollars {
+                    format_cost(value.value)
+                } else {
+                    format_number(value.value)
+                };
+                spread(ui, text(&value.label, 12.0, palette.ink2), text(shown, 12.0, palette.ink));
+            }
+        });
+    }
+    if provider.quota.is_none() && provider.quota_error.is_none() {
+        ui.label(text("Checking limits…", 11.0, palette.ink2));
+    }
 }
 
 fn busy_dot(ui: &mut Ui, palette: &Palette) {

@@ -244,8 +244,14 @@ pub fn day_cost_label(day: &DailyUsage) -> String {
     }
 }
 
-/// How many weeks the usage grid shows, newest last.
+/// How many weeks the popup's usage grid shows, newest last.
 pub const GRID_WEEKS: usize = 18;
+
+/// How many the window's shows: every day of the past year in whole weeks.
+pub const YEAR_WEEKS: usize = 53;
+
+/// The columns a month's name covers.
+const MONTH_LABEL: usize = 3;
 
 /// One day of the usage grid.
 #[derive(Clone, Debug, PartialEq)]
@@ -263,6 +269,8 @@ pub struct GridCell {
 /// The heatmap `aitrack show` draws, for the days the popup holds, with the stats printed under it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageGrid {
+    /// How many columns to make room for.
+    pub weeks: usize,
     pub cells: Vec<GridCell>,
     /// The column each month starts in.
     pub months: Vec<(usize, &'static str)>,
@@ -275,7 +283,7 @@ pub struct UsageGrid {
 
 /// Lays the daily series out in Monday-first weeks. Days before the first Monday are left out of
 /// the grid but still count for the streaks, and an idle today does not end the current one.
-pub fn usage_grid(daily: &[DailyUsage], period: Period) -> UsageGrid {
+pub fn usage_grid(daily: &[DailyUsage], period: Period, weeks: usize) -> UsageGrid {
     let active = |day: &DailyUsage| day.cost_usd > 0.0 || day.has_unpriced_tokens;
     let finished = if daily.last().is_some_and(|day| !active(day)) { &daily[..daily.len() - 1] } else { daily };
     let current_streak = finished.iter().rev().take_while(|day| active(day)).count();
@@ -292,7 +300,9 @@ pub fn usage_grid(daily: &[DailyUsage], period: Period) -> UsageGrid {
         daily.iter().enumerate().filter_map(|(index, day)| Some((index, Day::parse(&day.date)?, day))).collect();
     let monday = |day: Day| day.weekday().to_monday_zero_offset() == 0;
     let first = days.iter().position(|(_, day, _)| monday(*day)).unwrap_or(0);
-    let Some(origin) = days.get(first).map(|(_, day, _)| day.monday_of_week()) else { return UsageGrid::default() };
+    let Some(origin) = days.get(first).map(|(_, day, _)| day.monday_of_week()) else {
+        return UsageGrid { weeks, ..UsageGrid::default() };
+    };
     let mut months: Vec<(usize, &'static str)> = Vec::new();
     let cells = days[first..]
         .iter()
@@ -308,7 +318,14 @@ pub fn usage_grid(daily: &[DailyUsage], period: Period) -> UsageGrid {
             GridCell { column, row, level, lit: *index >= lit_from, day: (*day).clone() }
         })
         .collect();
+    // A grid that starts late in a month has no room for that month's name.
+    if let [(first, _), (second, _), ..] = months[..]
+        && second - first < MONTH_LABEL
+    {
+        months.remove(0);
+    }
     UsageGrid {
+        weeks,
         cells,
         months,
         current_streak,
@@ -648,20 +665,24 @@ mod tests {
         // 2026-05-01 is a Friday.
         let costs = [1.0, 0.0, 2.0, 2.0, 4.0, 0.0, 0.0, 3.0, 1.0, 0.0];
         let daily = usage(&costs, 0.0).daily;
-        let grid = usage_grid(&daily, Period::Today);
+        let grid = usage_grid(&daily, Period::Today, GRID_WEEKS);
         let places: Vec<(&str, usize, usize)> =
             grid.cells.iter().map(|c| (c.day.date.as_str(), c.column, c.row)).collect();
         assert_eq!(places[0], ("2026-05-04", 0, 0));
         assert_eq!(places[6], ("2026-05-10", 0, 6));
         assert_eq!(grid.months, [(0, "May")]);
         assert_eq!(grid.cells.iter().filter(|c| c.lit).count(), 1);
-        assert_eq!(usage_grid(&daily, Period::All).cells.iter().filter(|c| !c.lit).count(), 0);
+        assert_eq!(usage_grid(&daily, Period::All, GRID_WEEKS).cells.iter().filter(|c| !c.lit).count(), 0);
         // Today is idle, which does not end the streak the two days before it made.
         assert_eq!((grid.current_streak, grid.longest_streak, grid.streak_capped), (2, 3, false));
         assert_eq!(grid.peak.as_ref().map(|day| day.date.as_str()), Some("2026-05-05"));
         assert_eq!(grid.cells[1].level, 4);
-        assert_eq!(usage_grid(&[], Period::All), UsageGrid::default());
-        assert!(usage_grid(&daily[2..5], Period::All).streak_capped);
+        assert_eq!(usage_grid(&[], Period::All, 0), UsageGrid::default());
+        let late: Vec<DailyUsage> = ["2026-08-31", "2026-09-01", "2026-09-07"]
+            .map(|date| DailyUsage { date: date.to_owned(), ..daily[0].clone() })
+            .into();
+        assert_eq!(usage_grid(&late, Period::All, GRID_WEEKS).months, [(0, "Sep")]);
+        assert!(usage_grid(&daily[2..5], Period::All, GRID_WEEKS).streak_capped);
     }
 
     #[test]

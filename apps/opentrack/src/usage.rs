@@ -8,7 +8,7 @@ use aitrack_core::config::resolve_machine_id;
 use aitrack_core::data::aggregate::has_unpriced_usage;
 use aitrack_core::data::local_data::build_machine_data;
 use aitrack_core::data::project_usage::ProjectBreakdown;
-use aitrack_core::data::types::MachineFile;
+use aitrack_core::data::types::{DayMap, MachineFile};
 use aitrack_core::data::usage_data::{ZonedUsageData, is_cloned, load_merged_provider_data, merge_usage_sources};
 use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
 use aitrack_core::data::usage_report::{
@@ -30,6 +30,9 @@ use crate::state::{
 
 /// The usage grid's 18 weeks; the machine strips show the last 30 of these days.
 const TREND_DAYS: i64 = 126;
+
+/// The window's activity grid: 53 whole weeks.
+const YEAR_DAYS: i64 = 371;
 
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -61,6 +64,18 @@ fn options(period: UsagePeriod) -> ReportOptions {
     ReportOptions { period, args: PeriodArgs::default(), project: None }
 }
 
+fn daily(days: &DayMap, dates: &[String]) -> Vec<DailyUsage> {
+    let on = |date: &String| {
+        let day = Day::parse(date).and_then(|day| days.get(&day));
+        DailyUsage {
+            date: date.clone(),
+            cost_usd: day.and_then(|d| d.counts.cost_usd).unwrap_or(0.0),
+            has_unpriced_tokens: day.is_some_and(|d| has_unpriced_usage(&d.counts)),
+        }
+    };
+    dates.iter().map(on).collect()
+}
+
 fn provider_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData, dates: &[String]) -> ProviderUsages {
     let report = |period| build_usage_report(context, loaded, &options(period)).ok();
     let [today, yesterday, week, month, all] =
@@ -70,17 +85,6 @@ fn provider_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData, dates: 
     for descriptor in &PROVIDERS {
         let key = descriptor.key;
         let Some(days) = loaded.provider_data.get(key) else { continue };
-        let daily = dates
-            .iter()
-            .map(|date| {
-                let day = aitrack_core::day::Day::parse(date).and_then(|d| days.get(&d));
-                DailyUsage {
-                    date: date.clone(),
-                    cost_usd: day.and_then(|d| d.counts.cost_usd).unwrap_or(0.0),
-                    has_unpriced_tokens: day.is_some_and(|d| has_unpriced_usage(&d.counts)),
-                }
-            })
-            .collect();
         providers.insert(
             key.to_owned(),
             ProviderUsage {
@@ -89,7 +93,7 @@ fn provider_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData, dates: 
                 last7_days: period_for(week.as_ref(), key),
                 last30_days: period_for(month.as_ref(), key),
                 all_time: period_for(all.as_ref(), key),
-                daily,
+                daily: daily(days, dates),
             },
         );
     }
@@ -147,6 +151,8 @@ pub struct LoadedUsage {
 /// Everything about usage beyond the totals per provider.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageDetails {
+    /// The past year, every provider summed.
+    pub daily: Vec<DailyUsage>,
     pub projects: ProjectUsages,
     pub machines: Vec<MachineUsage>,
     /// A recap per year with usage, newest first.
@@ -162,18 +168,34 @@ impl LoadedUsage {
         self.clock.local_day(self.now)
     }
 
-    fn dates(&self) -> Vec<String> {
-        (0..TREND_DAYS).map(|index| self.today().shift(index - (TREND_DAYS - 1)).to_string()).collect()
+    fn dates(&self, days: i64) -> Vec<String> {
+        (0..days).map(|index| self.today().shift(index - (days - 1)).to_string()).collect()
+    }
+
+    fn year(&self) -> Vec<DailyUsage> {
+        let mut year: Vec<DailyUsage> = Vec::new();
+        for days in self.data.provider_data.values() {
+            for (index, day) in daily(days, &self.dates(YEAR_DAYS)).into_iter().enumerate() {
+                match year.get_mut(index) {
+                    Some(total) => {
+                        total.cost_usd += day.cost_usd;
+                        total.has_unpriced_tokens |= day.has_unpriced_tokens;
+                    }
+                    None => year.push(day),
+                }
+            }
+        }
+        year
     }
 
     pub fn summary(self) -> UsageSummary {
-        let providers = provider_usages(&self.context(), &self.data, &self.dates());
+        let providers = provider_usages(&self.context(), &self.data, &self.dates(TREND_DAYS));
         UsageSummary { providers, loaded: Some(Arc::new(self)) }
     }
 
     pub fn details(&self) -> UsageDetails {
         let context = self.context();
-        let dates = self.dates();
+        let dates = self.dates(TREND_DAYS);
         let machines = self.data.zoned_sources.iter().map(|source| MachineUsage {
             name: source.hostname.clone(),
             timezone: source.timezone.clone(),
@@ -182,6 +204,7 @@ impl LoadedUsage {
             providers: provider_usages(&context, &merge_usage_sources(&self.pricing, vec![source.clone()]), &dates),
         });
         UsageDetails {
+            daily: self.year(),
             machines: machines.collect(),
             projects: project_usages(&context, &self.data),
             wrapped: wrapped_years(&self.data.provider_data)
