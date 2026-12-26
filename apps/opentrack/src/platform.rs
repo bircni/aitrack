@@ -25,7 +25,11 @@ pub fn before_tray_menu() {
 pub fn prepare() {
     #[cfg(target_os = "linux")]
     if std::env::var_os("OPENTRACK_WAYLAND").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        std::env::remove_var("WAYLAND_DISPLAY");
+        // SAFETY: `main` calls this before it starts any thread.
+        #[expect(unsafe_code, reason = "changing the environment is unsafe by signature")]
+        unsafe {
+            std::env::remove_var("WAYLAND_DISPLAY");
+        }
     }
 }
 
