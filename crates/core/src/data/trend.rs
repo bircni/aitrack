@@ -1,8 +1,12 @@
 //! Cost over the last days against the days before them, and where the month is heading.
 
+use indexmap::IndexMap;
+
 use crate::data::aggregate::has_unpriced_usage;
-use crate::data::types::{DayMap, ProviderData};
+use crate::data::compact::is_synthetic_model;
+use crate::data::types::{CountsByKey, DayEntry, DayMap, ProviderData};
 use crate::day::Day;
+use crate::display::model_names::display_model_name;
 use crate::providers::known_days;
 
 /// The days a forecast takes its daily mean from.
@@ -73,6 +77,97 @@ pub fn trend(data: &ProviderData, length: i64, today: Day) -> Trend {
     }
 }
 
+/// A model or a project over the days of a trend.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Series {
+    /// None for a project, which several can share.
+    pub provider: Option<&'static str>,
+    pub name: String,
+    /// Cost per day, oldest first.
+    pub days: Vec<f64>,
+    pub cost: f64,
+    /// Over the same number of days before.
+    pub previous: f64,
+}
+
+fn series<'a>(
+    data: &'a ProviderData,
+    length: i64,
+    today: Day,
+    of: impl Fn(&'a DayEntry) -> Option<&'a CountsByKey>,
+    name: impl Fn(&'static str, &str) -> (Option<&'static str>, String),
+) -> Vec<Series> {
+    let start = today.shift(1 - length);
+    let mut found: IndexMap<(Option<&'static str>, String), Series> = IndexMap::new();
+    for (provider, map) in known_days(data) {
+        for (day, entry) in map.iter().filter(|(day, _)| (start.shift(-length)..=today).contains(*day)) {
+            for (key, cost) in of(entry).into_iter().flatten().filter_map(|(key, c)| Some((key, c.cost_usd?))) {
+                let id = name(provider, key);
+                let row = found.entry(id).or_insert_with_key(|(provider, name)| Series {
+                    provider: *provider,
+                    name: name.clone(),
+                    days: vec![0.0; usize::try_from(length).unwrap_or(0)],
+                    cost: 0.0,
+                    previous: 0.0,
+                });
+                let index = usize::try_from(start.inclusive_days_to(*day) - 1).ok();
+                if let Some(on) = index.and_then(|index| row.days.get_mut(index)) {
+                    *on += cost;
+                    row.cost += cost;
+                } else {
+                    row.previous += cost;
+                }
+            }
+        }
+    }
+    let mut rows: Vec<Series> = found.into_values().collect();
+    rows.sort_by(|a, b| b.cost.total_cmp(&a.cost));
+    rows
+}
+
+/// What each model cost, the most expensive first. Compacted days have no models left to name.
+#[must_use]
+pub fn model_series(data: &ProviderData, length: i64, today: Day) -> Vec<Series> {
+    let name = |provider, model: &str| {
+        let name =
+            if is_synthetic_model(model) { "Compacted days".to_owned() } else { display_model_name(model, false) };
+        (Some(provider), name)
+    };
+    series(data, length, today, |entry| Some(&entry.by_model), name)
+}
+
+#[must_use]
+pub fn project_series(data: &ProviderData, length: i64, today: Day) -> Vec<Series> {
+    series(data, length, today, |entry| entry.by_project.as_ref(), |_, project| (None, project.to_owned()))
+}
+
+/// The running cost of this month up to today, and of the whole month before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonthRun {
+    pub this: Vec<f64>,
+    pub before: Vec<f64>,
+    /// The days this month has.
+    pub length: i64,
+}
+
+#[must_use]
+pub fn month_run(data: &ProviderData, today: Day) -> MonthRun {
+    let run = |from: Day, to: Day| {
+        let mut sum = 0.0;
+        let days = (0..from.inclusive_days_to(to)).map(|index| from.shift(index));
+        days.map(|day| {
+            sum += known_days(data).map(|(_, map)| cost_on(map, day)).sum::<f64>();
+            sum
+        })
+        .collect()
+    };
+    MonthRun {
+        this: run(today.month_start(0), today),
+        before: run(today.month_start(-1), today.month_end(-1)),
+        length: today.month_start(0).inclusive_days_to(today.month_end(0)),
+    }
+}
+
 /// What the calendar month will have cost: `spent` so far and, for each day after `today`, the mean of
 /// the last finished days. `None` while there are too few of those.
 #[expect(clippy::cast_precision_loss, reason = "at most 31 days")]
@@ -120,6 +215,35 @@ mod tests {
         assert!(unpriced.providers[0].partial && unpriced.partial && !unpriced.previous_partial);
         data["codex"][&day("2026-02-08")].counts.cost_usd = None;
         assert!(trend(&data, 30, today).previous_partial);
+    }
+
+    #[test]
+    fn follows_models_and_projects_over_both_spans() {
+        let counts = |cost| TokenCounts { input_tokens: 1, cost_usd: Some(cost), ..TokenCounts::default() };
+        let entry = |models: &[(&str, f64)]| DayEntry {
+            by_model: models.iter().map(|(model, cost)| ((*model).to_owned(), counts(*cost))).collect(),
+            by_project: Some([("a/b".to_owned(), counts(models.iter().map(|(_, cost)| cost).sum()))].into()),
+            ..DayEntry::default()
+        };
+        let data = ProviderData::from([(
+            "claude_code".to_owned(),
+            DayMap::from([
+                (day("2026-03-06"), entry(&[("claude-opus-5", 9.0)])),
+                (day("2026-03-08"), entry(&[("claude-opus-5", 4.0)])),
+                (day("2026-03-10"), entry(&[("claude-opus-5", 1.0), ("claude-sonnet-5", 2.0)])),
+            ]),
+        )]);
+        let models = model_series(&data, 2, day("2026-03-10"));
+        let rows: Vec<_> = models.iter().map(|s| (s.name.as_str(), s.days.as_slice(), s.previous)).collect();
+        assert_eq!(rows, [("Sonnet 5", [0.0, 2.0].as_slice(), 0.0), ("Opus 5", [0.0, 1.0].as_slice(), 4.0)]);
+        let projects = project_series(&data, 2, day("2026-03-10"));
+        assert_eq!((projects.len(), projects[0].cost, projects[0].previous), (1, 3.0, 4.0));
+    }
+
+    #[test]
+    fn adds_a_month_up_beside_the_whole_one_before() {
+        let run = month_run(&steady(day("2026-03-02"), 60, 2.0), day("2026-03-02"));
+        assert_eq!((run.this, run.before.len(), run.before.last(), run.length), (vec![2.0, 4.0], 28, Some(&56.0), 31));
     }
 
     #[test]

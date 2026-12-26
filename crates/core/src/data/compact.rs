@@ -32,6 +32,7 @@ fn compact_provider_day(pricing: &ModelPricing, provider: &str, date: Day, day: 
         totals,
         // Small, and the only place a compacted day keeps its projects.
         by_project: merged.by_project,
+        project_models: IndexMap::new(),
         by_cwd: None,
     }
 }

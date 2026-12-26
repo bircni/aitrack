@@ -1,6 +1,8 @@
 //! Charts drawn with the painter: columns per day and the heatmap.
 
-use eframe::egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
+use eframe::egui::{
+    Align2, Color32, CornerRadius, FontId, Mesh, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
+};
 
 use super::format::{UsageGrid, day_cost_label, format_cost, format_day};
 use super::theme::Palette;
@@ -98,6 +100,96 @@ pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], 
             response.clone().on_hover_text_at_pointer(&column.tip);
         }
     }
+}
+
+/// A month as it adds up, beside the whole one before it.
+pub struct Race<'a> {
+    pub this: &'a [f64],
+    pub before: &'a [f64],
+    /// The days this month has.
+    pub length: usize,
+    pub forecast: Option<f64>,
+    pub budget: Option<f64>,
+}
+
+/// This month as a filled line that runs on to its forecast, over last month's.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "the days of a month and shares of at most 1, drawn in f32"
+)]
+pub fn race(ui: &mut Ui, palette: &Palette, height: f32, race: &Race<'_>, summary: &str) {
+    const AXIS: f32 = 44.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, summary));
+    let plot = Rect::from_min_max(Pos2::new(rect.left() + AXIS, rect.top() + 8.0), rect.max - Vec2::new(8.0, 18.0));
+    let spent = race.this.last().copied().unwrap_or(0.0);
+    let used = race.before.last().copied().unwrap_or(0.0).max(spent).max(race.forecast.unwrap_or(0.0));
+    // A budget far above everything would flatten the lines.
+    let budget = race.budget.filter(|budget| *budget <= used * 1.6);
+    let peak = used.max(budget.unwrap_or(0.0)).max(0.01);
+    let step = axis_step(peak);
+    let steps = (peak / step).ceil().max(1.0);
+    let days = race.length.max(race.before.len()).max(2);
+    let x = |day: usize| plot.left() + day as f32 / (days - 1) as f32 * plot.width();
+    let y = |value: f64| plot.bottom() - (value / (step * steps)) as f32 * plot.height();
+    let line = |values: &[f64]| values.iter().enumerate().map(|(day, v)| Pos2::new(x(day), y(*v))).collect::<Vec<_>>();
+    let font = FontId::proportional(10.0);
+    let painter = ui.painter();
+    for tick in 0..=steps as usize {
+        let value = tick as f64 * step;
+        let at = y(value).round() + 0.5;
+        painter.hline(plot.x_range(), at, Stroke::new(1.0, palette.rule));
+        painter.text(
+            Pos2::new(plot.left() - 8.0, at),
+            Align2::RIGHT_CENTER,
+            axis_label(value),
+            font.clone(),
+            palette.ink2,
+        );
+    }
+    for day in [0, 7, 14, 21, days - 1] {
+        let at = Pos2::new(x(day), rect.bottom());
+        painter.text(at, Align2::CENTER_BOTTOM, (day + 1).to_string(), font.clone(), palette.ink2);
+    }
+    if let Some(budget) = budget {
+        let at = y(budget);
+        let ends = [Pos2::new(plot.left(), at), Pos2::new(plot.right(), at)];
+        painter.extend(Shape::dashed_line(&ends, Stroke::new(1.0, palette.warn), 2.0, 3.0));
+        let label = Pos2::new(plot.left() + 4.0, at - 2.0);
+        painter.text(label, Align2::LEFT_BOTTOM, "Budget", font, palette.ink2);
+    }
+    let accent = palette.series()[0];
+    let this = line(race.this);
+    let mut fill = Mesh::default();
+    for (index, at) in this.iter().enumerate() {
+        fill.colored_vertex(*at, accent.gamma_multiply(0.28));
+        fill.colored_vertex(Pos2::new(at.x, plot.bottom()), accent.gamma_multiply(0.04));
+        if index > 0 {
+            let base = index as u32 * 2;
+            fill.add_triangle(base - 2, base - 1, base);
+            fill.add_triangle(base - 1, base, base + 1);
+        }
+    }
+    painter.add(fill);
+    painter.add(Shape::line(line(race.before), Stroke::new(1.5, palette.ink3)));
+    if let (Some(from), Some(forecast)) = (this.last(), race.forecast) {
+        let to = Pos2::new(x(race.length - 1), y(forecast));
+        painter.extend(Shape::dashed_line(&[*from, to], Stroke::new(2.0, accent), 5.0, 4.0));
+        painter.circle(to, 3.5, palette.card, Stroke::new(1.5, accent));
+    }
+    if let Some(now) = this.last().copied() {
+        painter.add(Shape::line(this, Stroke::new(2.0, accent)));
+        painter.circle(now, 4.5, accent, Stroke::new(2.0, palette.card));
+    }
+    let Some(pointer) = response.hover_pos().filter(|p| plot.expand(6.0).contains(*p)) else { return };
+    let day = (((pointer.x - plot.left()) / plot.width() * (days - 1) as f32).round().max(0.0) as usize).min(days - 1);
+    painter.vline(x(day), plot.y_range(), Stroke::new(1.0, palette.ink3));
+    let on = |values: &[f64], name: &str| values.get(day).map(|v| format!("\n{name} {}", format_cost(*v)));
+    let lines = [on(race.this, "This month"), on(race.before, "Last month")];
+    let tip = format!("By day {}{}", day + 1, lines.into_iter().flatten().collect::<String>());
+    response.on_hover_text_at_pointer(tip);
 }
 
 /// A column per week, Monday first.

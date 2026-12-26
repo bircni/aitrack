@@ -68,6 +68,9 @@ pub struct Month {
     pub month: String,
     #[serde(flatten)]
     pub amount: Amount,
+    /// The model with the most tokens.
+    #[serde(skip)]
+    pub model: Option<Named>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -91,6 +94,12 @@ pub struct Wrapped {
     pub active_days: u64,
     pub calendar_days: i64,
     pub longest_streak: u64,
+    /// Tokens on every day with usage, in order.
+    #[serde(skip)]
+    pub days: Vec<(Day, u64)>,
+    /// Tokens per weekday, Monday first.
+    #[serde(skip)]
+    pub weekdays: [u64; 7],
     pub busiest_day: BusiestDay,
     /// The weekday with the most tokens, in English.
     pub busiest_weekday: &'static str,
@@ -159,6 +168,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
     let mut total = Amount::default();
     let mut by_day: BTreeMap<Day, Amount> = BTreeMap::new();
     let mut models: IndexMap<(&'static str, String), Amount> = IndexMap::new();
+    let mut by_month: IndexMap<(i8, &'static str, String), Amount> = IndexMap::new();
     let mut projects: IndexMap<&str, Amount> = IndexMap::new();
     let mut providers = Vec::new();
     for (key, days) in known_days(data) {
@@ -168,7 +178,9 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
             provider.add(&entry.counts);
             by_day.entry(*date).or_default().add(&entry.counts);
             for (model, counts) in entry.by_model.iter().filter(|(model, _)| !is_synthetic_model(model)) {
-                models.entry((key, display_model_name(model, false))).or_default().add(counts);
+                let name = display_model_name(model, false);
+                by_month.entry((date.date().month(), key, name.clone())).or_default().add(counts);
+                models.entry((key, name)).or_default().add(counts);
             }
             for (project, counts) in entry.by_project.iter().flatten().filter(|(p, _)| *p != NO_REMOTE_PROJECT) {
                 projects.entry(project).or_default().add(counts);
@@ -183,7 +195,16 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
     let mut busiest_day: Option<BusiestDay> = None;
     let mut weekdays = [0_u64; 7];
     let mut months: Vec<Month> = (1..=to.date().month())
-        .map(|month| Month { month: format!("{year:04}-{month:02}"), amount: Amount::default() })
+        .map(|month| {
+            let used = by_month.iter().filter(|((on, ..), _)| *on == month);
+            let named = used.map(|((_, key, name), amount)| Named {
+                name: name.clone(),
+                provider: Some(*key),
+                amount: *amount,
+            });
+            let model = ranked(named.collect()).into_iter().next();
+            Month { month: format!("{year:04}-{month:02}"), amount: Amount::default(), model }
+        })
         .collect();
     for (&date, &amount) in &by_day {
         if busiest_day.is_none_or(|best| amount.tokens > best.amount.tokens) {
@@ -225,6 +246,8 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
         active_days: by_day.len() as u64,
         calendar_days: from.inclusive_days_to(to),
         longest_streak: longest_run(by_day.keys().copied()),
+        days: by_day.iter().map(|(day, amount)| (*day, amount.tokens)).collect(),
+        weekdays,
         busiest_day: busiest_day?,
         busiest_weekday,
         months,
@@ -250,7 +273,7 @@ mod tests {
             counts: counts.clone(),
             by_model: IndexMap::from([(model.to_owned(), counts.clone())]),
             by_project: Some(IndexMap::from([(project.to_owned(), counts)])),
-            by_cwd: None,
+            ..DayEntry::default()
         }
     }
 
@@ -283,6 +306,9 @@ mod tests {
         assert_eq!((recap.busiest_day.date, recap.busiest_weekday), (day("2026-03-02"), "Monday"));
         let months: Vec<_> = recap.months.iter().map(|m| (m.month.as_str(), m.amount.tokens)).collect();
         assert_eq!(months, [("2026-01", 50), ("2026-02", 0), ("2026-03", 150)]);
+        let favourites: Vec<_> = recap.months.iter().map(|m| m.model.as_ref().map(|n| n.name.as_str())).collect();
+        assert_eq!(favourites, [Some("Opus 4.8"), None, Some("Opus 4.8")]);
+        assert_eq!((recap.weekdays, recap.days.len()), ([100, 40, 10, 50, 0, 0, 0], 4));
         let names = |items: &[Named]| items.iter().map(|i| (i.name.clone(), i.amount.tokens)).collect::<Vec<_>>();
         assert_eq!(names(&recap.models), [("Opus 4.8".to_owned(), 150), ("GPT-5".to_owned(), 40)]);
         assert_eq!(names(&recap.projects), [("a/b".to_owned(), 140), ("a/a".to_owned(), 50)]);

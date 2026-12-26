@@ -37,13 +37,16 @@ the details.
   - **Overview** — cost for today, 7 days, 30 days and all time, every limit, cost per day stacked by
     provider, and a year of activity: a column per week from Monday with the current streak, the
     longest streak and the peak day. Hover a day for its cost.
-  - **Trends** — cost over 30 or 90 days, or 52 weeks, stacked by provider and set against the same
-    time before once your usage goes back that far. The forecast for the calendar month is an
-    estimate: what the month has cost so far, plus the daily mean of the last 28 days for each day
-    left. It needs a week of usage.
+  - **Trends** — cost over 30 or 90 days, or 52 weeks, stacked by model or by provider. Six models
+    have a colour of their own, those used most lately first, and the rest is **Other**. Below, this month
+    as it adds up beside the last one, with the forecast and the budget, and the models and projects
+    that changed the most since the same time before, once your usage goes back that far. The forecast
+    is an estimate: what the month has cost so far, plus the daily mean of the last 28 days for each
+    day left. It needs a week of usage.
   - **Models** — every model used in the chosen period with its share, tokens and cost.
   - **Projects** — projects (the git `owner/repo` of the folder the work ran in), the same way; open
-    one for its split per provider. Usage that no project explains is shown as `(unattributed)`, and
+    one for the models used in it and their share of it. Days synced before 7.0 that mixed several models
+    and projects, and compacted days, show as **Model not recorded**. Usage that no project explains is shown as `(unattributed)`, and
     work in folders without a remote as `(no remote)`. Older synced days stay unattributed. The
     numbers come from the same report builder as `aitrack top projects`.
   - **Machines** — with a synced data repo, the estimated cost per machine: its share of the period, a
@@ -58,9 +61,11 @@ the details.
     days: how full each limit typically got before it reset, how often it was used up and how long
     before its reset. It starts empty and fills while opentrack runs, leaves out windows without any
     use, and stays on this machine in `limit-history.json`; it is never synced or logged.
-  - **Wrapped** — a recap of the year: tokens, estimated cost, a bar per month, active days, the
-    longest streak, the busiest day and the top models, the same as `aitrack wrapped`. Earlier years
-    with usage can be picked at the top. It counts projects without naming them.
+  - **Wrapped** — the year as a story to page through with a click, **Next** and **Back** or the arrow
+    keys: tokens, a calendar of the days you worked, your model of each month, your weekdays, the
+    estimated cost, how many projects there were and a summary. The numbers are those of
+    `aitrack wrapped`. Earlier years with usage can be picked below. It counts projects without
+    naming them.
 - **Tray icon** — the opentrack "O" filled like a pie, coloured by pace. It follows the most used
   provider and limit by default; Settings picks a provider and session or weekly instead. Choose
   **Bars** for a rounded progress bar per available limit (session, weekly and model limits),

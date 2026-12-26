@@ -87,6 +87,15 @@ impl Palette {
         [1, 2, 3, 4].map(|level| u32::from_str_radix(cells[level].trim_start_matches('#'), 16).map_or(self.meter, hex))
     }
 
+    /// Hues that stay apart beside each other, also for the colour-blind; picked per theme.
+    pub const fn series(&self) -> [Color32; crate::usage::LEADERS] {
+        if self.dark {
+            [hex(0x0033_8ced), hex(0x00e7_6624), hex(0x0000_a888), hex(0x00d2_8e05), hex(0x00e2_4d8b), hex(0x000a_ac23)]
+        } else {
+            [hex(0x0025_7de0), hex(0x00f4_7230), hex(0x0000_b894), hex(0x00f2_a600), hex(0x00ee_7fac), hex(0x0000_8a17)]
+        }
+    }
+
     /// A limit's bar: colour only once it needs attention, as Claude's orange would read as a warning.
     pub const fn tone_fill(&self, tone: Tone) -> Color32 {
         match tone {

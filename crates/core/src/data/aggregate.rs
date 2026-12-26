@@ -67,7 +67,8 @@ pub fn settle_total_cost(day: &mut ProviderDay) {
     };
     if !settled {
         let share = project_cost_share(day, cost);
-        for (_, counts) in day.by_project.iter_mut().flatten() {
+        let split = day.project_models.values_mut().flat_map(IndexMap::values_mut);
+        for counts in day.by_project.iter_mut().flat_map(IndexMap::values_mut).chain(split) {
             counts.cost_usd = counts.cost_usd.zip(share).map(|(cost, share)| cost * share);
         }
         day.totals.cost_usd = cost;

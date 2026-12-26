@@ -7,9 +7,12 @@ use indexmap::IndexMap;
 use crate::Core;
 use crate::config::resolve_machine_id;
 use crate::data::aggregate::{project_cost_share, sum_day_map};
-use crate::data::day_map::{add_counts_by_key, add_token_counts, flag_unpriced, get_or_create_day, merge_all_day_maps};
+use crate::data::compact::is_synthetic_model;
+use crate::data::day_map::{
+    add_counts_by_key, add_project_model, add_token_counts, flag_unpriced, get_or_create_day, merge_all_day_maps,
+};
 use crate::data::local_data::{build_machine_data, machine_has_data, merge_persisted_days, rebucket_persisted_days};
-use crate::data::types::{DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts};
+use crate::data::types::{CountsByKey, DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts};
 use crate::day::Day;
 use crate::machine_id::machine_data_filename;
 use crate::pricing::cost::{PriceMode, resolve_model_cost};
@@ -32,6 +35,7 @@ pub fn merge_provider_day(
     add_token_counts(&mut rec.counts, &without_cost);
     let date_text = date.map(|d| d.to_string());
     let mut day_cost = None;
+    let mut priced = CountsByKey::new();
     for (model, counts) in &day.by_model {
         let cost = resolve_model_cost(pricing, provider, model, counts, date_text.as_deref(), PriceMode::Merge, None);
         // A stored partial cost keeps its flag; a fresh estimate prices every token.
@@ -39,6 +43,8 @@ pub fn merge_provider_day(
             None => counts.tokens() > 0,
             Some(_) => counts.cost_usd.is_some() && counts.has_unpriced_tokens == Some(true),
         };
+        let own = TokenCounts { cost_usd: cost, has_unpriced_tokens: Some(unpriced), ..counts.clone() };
+        priced.insert(model.clone(), own);
         let row = rec.by_model.entry(model.clone()).or_default();
         add_token_counts(row, &TokenCounts { cost_usd: None, has_unpriced_tokens: Some(unpriced), ..counts.clone() });
         if row.has_unpriced_tokens == Some(true) {
@@ -51,9 +57,21 @@ pub fn merge_provider_day(
     }
     let share = project_cost_share(day, day_cost);
     for (project, counts) in day.by_project.iter().flatten() {
-        let cost_usd = counts.cost_usd.zip(share).map(|(cost, share)| cost * share);
-        let counts = TokenCounts { cost_usd, ..counts.clone() };
-        add_counts_by_key(rec.by_project.get_or_insert_default(), project, &flag_unpriced(&counts));
+        let settled = |counts: &TokenCounts| {
+            let cost_usd = counts.cost_usd.zip(share).map(|(cost, share)| cost * share);
+            flag_unpriced(&TokenCounts { cost_usd, ..counts.clone() })
+        };
+        let counts = settled(counts);
+        add_counts_by_key(rec.by_project.get_or_insert_default(), project, &counts);
+        let models = match day.project_models.get(project) {
+            Some(models) => models.iter().map(|(model, counts)| (model, settled(counts))).collect(),
+            None if day.by_model.len() == 1 => day.by_model.keys().map(|model| (model, counts.clone())).collect(),
+            None if counts.tokens() == day.totals.tokens() => priced.iter().map(|(m, c)| (m, c.clone())).collect(),
+            None => Vec::new(), // Synced before the split was kept.
+        };
+        for (model, counts) in models.iter().filter(|(model, _)| !is_synthetic_model(model)) {
+            add_project_model(&mut rec.project_models, project, model, counts);
+        }
     }
     for (cwd, counts) in day.by_cwd.iter().flatten() {
         add_counts_by_key(rec.by_cwd.get_or_insert_default(), cwd, &flag_unpriced(counts));
