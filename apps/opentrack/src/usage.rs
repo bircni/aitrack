@@ -1,5 +1,6 @@
 //! Usage for the popup, from the same report builder as `aitrack usage`, so the numbers match the CLI.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -148,6 +149,25 @@ pub struct LoadedUsage {
     data: ZonedUsageData,
 }
 
+/// Which machines count, by their tag; tags are compared without their case.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    All,
+    Tag(String),
+    Untagged,
+}
+
+impl Scope {
+    fn covers(&self, tag: Option<&str>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Tag(name) => tag.is_some_and(|tag| tag.to_lowercase() == name.to_lowercase()),
+            Self::Untagged => tag.is_none(),
+        }
+    }
+}
+
 /// Everything about usage beyond the totals per provider.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageDetails {
@@ -170,6 +190,29 @@ impl LoadedUsage {
 
     fn dates(&self, days: i64) -> Vec<String> {
         (0..days).map(|index| self.today().shift(index - (days - 1)).to_string()).collect()
+    }
+
+    /// What usage can be narrowed to, in the order it is offered; empty while no machine has a tag.
+    pub fn scopes(&self) -> Vec<Scope> {
+        let sources = &self.data.zoned_sources;
+        let tags: BTreeMap<String, &String> =
+            sources.iter().filter_map(|source| source.tag.as_ref()).map(|tag| (tag.to_lowercase(), tag)).collect();
+        if tags.is_empty() {
+            return Vec::new();
+        }
+        let untagged = sources.iter().any(|source| source.tag.is_none()).then_some(Scope::Untagged);
+        let tags = tags.into_values().map(|tag| Scope::Tag(tag.clone()));
+        std::iter::once(Scope::All).chain(tags).chain(untagged).collect()
+    }
+
+    pub fn scoped(&self, scope: &Scope) -> Self {
+        let sources = self.data.zoned_sources.iter().filter(|source| scope.covers(source.tag.as_deref())).cloned();
+        Self {
+            pricing: Arc::clone(&self.pricing),
+            clock: self.clock.clone(),
+            now: self.now,
+            data: merge_usage_sources(&self.pricing, sources.collect()),
+        }
     }
 
     fn year(&self) -> Vec<DailyUsage> {
@@ -201,6 +244,8 @@ impl LoadedUsage {
             timezone: source.timezone.clone(),
             last_updated: source.last_updated.clone(),
             current: source.current,
+            tag: source.tag.clone(),
+            taggable: source.taggable,
             providers: provider_usages(&context, &merge_usage_sources(&self.pricing, vec![source.clone()]), &dates),
         });
         UsageDetails {
@@ -326,6 +371,8 @@ mod tests {
             timezone: zone.into(),
             last_updated: last_updated.into(),
             current,
+            tag: None,
+            taggable: true,
             days,
         }
     }
@@ -446,6 +493,26 @@ mod tests {
         assert_eq!((laptop.name.as_str(), laptop.current), ("laptop", true));
         assert_eq!(laptop.providers["codex"].yesterday.tokens, 20.0);
         assert_eq!(laptop.providers["codex"].daily[28].cost_usd, 0.2);
+    }
+
+    #[test]
+    fn narrows_usage_to_the_machines_with_a_tag() {
+        let machine = |name: &str, tag: Option<&str>, cost: f64| ZonedUsageSource {
+            tag: tag.map(str::to_owned),
+            ..source(name, "UTC", "x", false, vec![("codex", vec![("2026-06-15", day(1, 1, cost, "gpt-5"))])])
+        };
+        let plain = load(vec![machine("a", None, 1.0)], "UTC", "2026-06-15T12:00:00Z").loaded.unwrap();
+        assert!(plain.scopes().is_empty(), "nothing to choose from until a machine has a tag");
+        let sources = vec![machine("a", Some("work"), 1.0), machine("b", Some("Work"), 2.0), machine("c", None, 4.0)];
+        let loaded = load(sources, "UTC", "2026-06-15T12:00:00Z").loaded.unwrap();
+        let costs: Vec<f64> = loaded
+            .scopes()
+            .iter()
+            .map(|scope| loaded.scoped(scope).summary().providers["codex"].all_time.cost_usd)
+            .collect();
+        assert_eq!(costs, [7.0, 3.0, 4.0]);
+        let gone = loaded.scoped(&Scope::Tag("home".into())).summary();
+        assert!(gone.providers.is_empty(), "{gone:?}");
     }
 
     #[test]

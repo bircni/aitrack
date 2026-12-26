@@ -9,7 +9,9 @@ use crate::config::resolve_machine_id;
 use crate::data::aggregate::sum_day_map;
 use crate::data::day_map::{add_counts_by_key, add_token_counts, flag_unpriced, get_or_create_day, merge_all_day_maps};
 use crate::data::local_data::{build_machine_data, machine_has_data, merge_persisted_days, rebucket_persisted_days};
-use crate::data::types::{DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts};
+use crate::data::types::{
+    CURRENT_SCHEMA_VERSION, DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts,
+};
 use crate::day::Day;
 use crate::machine_id::machine_data_filename;
 use crate::pricing::cost::{PriceMode, resolve_model_cost};
@@ -81,6 +83,9 @@ pub struct ZonedUsageSource {
     pub last_updated: String,
     /// The machine this process runs on.
     pub current: bool,
+    pub tag: Option<String>,
+    /// Whether its file can hold a tag, which an older aitrack's cannot.
+    pub taggable: bool,
     pub days: MachineDays,
 }
 
@@ -225,6 +230,9 @@ pub fn load_merged_provider_data(
         .into_iter()
         .map(|machine| ZonedUsageSource {
             current: machine.hostname == machine_id,
+            taggable: !machine.last_updated.is_empty()
+                && (machine.schema_version >= CURRENT_SCHEMA_VERSION || machine.hostname == machine_id),
+            tag: machine.machine_tag.and_then(|tag| tag.name),
             days: filter_days_by_providers(&machine.days, providers),
             hostname: machine.hostname,
             timezone: machine.timezone,

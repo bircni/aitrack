@@ -361,6 +361,7 @@ impl App {
                 self.user_run = Some(Run::Sync);
                 self.background.sync_in_background();
             }
+            Action::SetTag(machine, name) => self.background.tag_in_background(machine, name),
             Action::Save(settings) => {
                 self.save_seq += 1;
                 let _ = self.saves.send((self.save_seq, (*settings).clone()));

@@ -621,6 +621,8 @@ mod tests {
             quota_updated_at: None,
             usage_empty: None,
             pull_error: None,
+            tagging: None,
+            tag_error: None,
             syncing: false,
             sync_result: None,
         }
@@ -912,6 +914,8 @@ mod tests {
             timezone: String::new(),
             last_updated: last.into(),
             current,
+            tag: None,
+            taggable: true,
             providers: indexmap::IndexMap::new(),
         };
         assert_eq!(sync_status(&clock, &machine(true, ""), now), ("Live · not synced yet".into(), false));

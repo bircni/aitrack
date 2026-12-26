@@ -6,9 +6,11 @@ use std::process::Command;
 
 use aitrack_core::Core;
 use aitrack_core::data::types::{MachineFile, MachineTag};
+use aitrack_core::data::usage_data::load_persisted_machines;
 use aitrack_core::env::Env;
 use aitrack_core::output::{Level, VecOutput};
 use aitrack_core::recompute::{RecomputeOptions, recompute_costs};
+use aitrack_core::store::machine_tag::{UPDATE_IT_FIRST, set_machine_tag};
 use aitrack_core::store::migrate::migrate_machine_data_files;
 use aitrack_core::sync::{SyncOptions, sync_data};
 use aitrack_core::time::Clock;
@@ -234,6 +236,52 @@ fn commit_tag(m: &Machine, name: &str, updated_at: &str) {
     file.machine_tag = Some(MachineTag { name: Some(name.to_owned()), updated_at: updated_at.parse().unwrap() });
     std::fs::write(m.repo().join("data/a.json"), serde_json::to_string_pretty(&file).unwrap()).unwrap();
     git(&m.repo(), &["commit", "-qam", "sync: a tagged"]);
+}
+
+fn tag(m: &Machine, machine: &str, name: Option<&str>) -> Result<(), String> {
+    let (core, _) = m.core();
+    core.with_repo_lock(|guard| set_machine_tag(&core, guard, guard.git(), machine, name)).map_err(|e| e.to_string())
+}
+
+#[test]
+fn tags_any_machine_from_any_other_and_keeps_encrypted_files_encrypted() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = remote(root.path());
+    let secret = [("encryptData", "true"), ("AITRACK_ENCRYPTION_PASSPHRASE", "pass")];
+    let a = Machine::new(root.path(), "a", &remote, &secret);
+    a.log_day("s.jsonl", "2026-03-08", "m1", 100);
+    sync_data(&a.core().0, SyncOptions::default()).unwrap();
+    let b = Machine::new(root.path(), "b", &remote, &[("AITRACK_ENCRYPTION_PASSPHRASE", "pass")]);
+    assert_eq!(tag(&b, "b", Some("home")).unwrap_err(), "Sync this machine first");
+
+    tag(&b, "a", Some("  client\n work ")).unwrap();
+    let head = git(&remote, &["rev-parse", "main"]);
+    tag(&b, "a", Some("client work")).unwrap();
+    assert_eq!(git(&remote, &["rev-parse", "main"]), head, "the same tag is not worth a commit");
+    a.log_day("s.jsonl", "2026-03-09", "m2", 50);
+    sync_data(&a.core().0, SyncOptions::default()).unwrap();
+    let file = a.file("a.json");
+    assert!(file.contains("\"encrypted\"") && !file.contains("client"), "{file}");
+    let machines = load_persisted_machines(&a.core().0);
+    let held = machines[0].machine.machine_tag.clone().unwrap();
+    assert_eq!((held.name.as_deref(), machines[0].machine.days.len()), (Some("client work"), 2));
+    tag(&a, "a", None).unwrap();
+    let cleared = load_persisted_machines(&a.core().0)[0].machine.machine_tag.clone().unwrap();
+    assert!(cleared.name.is_none() && cleared.updated_at > held.updated_at, "a clear outlives the name it clears");
+
+    let old =
+        r#"{"schemaVersion":2,"hostname":"HOST","timezone":"UTC","dayBucket":"local","lastUpdated":"x","days":{}}"#;
+    for host in ["old", "b"] {
+        std::fs::write(b.repo().join(format!("data/{host}.json")), old.replace("HOST", host)).unwrap();
+    }
+    git(&b.repo(), &["pull", "-q"]);
+    git(&b.repo(), &["add", "."]);
+    git(&b.repo(), &["commit", "-qm", "sync: old"]);
+    assert_eq!(tag(&b, "old", Some("work")).unwrap_err(), UPDATE_IT_FIRST);
+    assert!(b.file("old.json").contains("\"schemaVersion\":2"), "its own aitrack can still read it");
+    tag(&b, "b", Some("home")).unwrap();
+    assert!(b.file("b.json").contains("\"schemaVersion\": 3"), "this machine's own file is brought up to date");
+    assert_eq!(git(&b.repo(), &["status", "--porcelain"]), "");
 }
 
 #[test]

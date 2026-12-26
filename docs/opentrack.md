@@ -39,6 +39,10 @@ the details.
     30-day activity strip on one scale for every machine, its local time when its timezone differs,
     and when it last synced. A machine that has not synced for three days is marked stale. This
     machine always shows its live logs. Open a machine for its split per provider and its top models.
+    **Add tag** names a machine, such as `work` or `personal`: one tag per machine, set from any of
+    them and pushed to the data repo at once. Once a machine has a tag, a strip on the pages about
+    usage narrows every number to one tag or to the untagged machines; limits and the popup always
+    cover everything. A machine still on aitrack 6 has to be updated before it can be tagged.
   - **Limits** — every provider's limits with their reset time and pace.
   - **Wrapped** — a recap of the year: tokens, estimated cost, a bar per month, active days, the
     longest streak, the busiest day and the top models, the same as `aitrack wrapped`. Earlier years

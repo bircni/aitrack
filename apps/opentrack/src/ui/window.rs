@@ -11,8 +11,10 @@ use eframe::egui::{
 use super::format::freshness_line;
 use super::icons::{Glyph, ProviderMarks, paint_glyph, square};
 use super::theme::{Palette, bold};
-use super::widgets::{IconButton, icon_button, paint_focus, spin_angle, strong, text};
-use super::{Action, Frame, Model, Shown, View, notes, notices, pages, settings_screen, wrapped};
+use super::widgets::{IconButton, icon_button, paint_focus, segmented, spin_angle, strong, text};
+use super::{Action, Frame, Memo, Model, Shown, View, notes, notices, pages, settings_screen, wrapped};
+use crate::state::AppState;
+use crate::usage::Scope;
 
 const SIDEBAR: f32 = 188.0;
 const MARGIN: f32 = 28.0;
@@ -60,12 +62,14 @@ pub struct Pane {
     view: View,
     page: Page,
     shown: Shown,
+    scope: Scope,
+    scoped: Memo<Scope, AppState>,
     marks: Arc<ProviderMarks>,
 }
 
 impl Pane {
     pub fn new(shown: Shown, marks: Arc<ProviderMarks>) -> Self {
-        Self { view: View::default(), page: Page::default(), shown, marks }
+        Self { view: View::default(), page: Page::default(), shown, scope: Scope::All, scoped: Memo::default(), marks }
     }
 
     pub const fn go(&mut self, page: Page) {
@@ -92,7 +96,17 @@ impl Pane {
         let marks = Arc::clone(&self.marks);
         let mut frame = Frame { palette, marks: &marks, actions: Vec::new() };
         self.keys(ui, &mut frame);
-        let shown = self.shown.clone();
+        let mut shown = self.shown.clone();
+        let scopes = shown.state.loaded.as_ref().map_or_default(|loaded| loaded.scopes());
+        if !scopes.contains(&self.scope) {
+            self.scope = Scope::All;
+        }
+        self.view.tags =
+            scopes.iter().filter_map(|s| if let Scope::Tag(tag) = s { Some(tag.clone()) } else { None }).collect();
+        if self.scope != Scope::All {
+            let whole = Arc::clone(&shown.state);
+            shown.state = self.scoped.get(&whole, self.scope.clone(), || whole.scoped(&self.scope));
+        }
         let model = shown.model(clock);
         let full = ui.max_rect();
         let side = Rect::from_min_size(full.min, Vec2::new(SIDEBAR, full.height()));
@@ -101,7 +115,12 @@ impl Pane {
         ui.painter().rect_filled(side, CornerRadius::ZERO, palette.card);
         ui.painter().vline(side.right(), side.y_range(), Stroke::new(1.0, palette.rule));
         self.sidebar(&mut ui.new_child(UiBuilder::new().id_salt("sidebar").max_rect(side)), &model, &mut frame);
-        self.content(&mut ui.new_child(UiBuilder::new().id_salt("content").max_rect(rest)), &model, &mut frame);
+        self.content(
+            &mut ui.new_child(UiBuilder::new().id_salt("content").max_rect(rest)),
+            &model,
+            &scopes,
+            &mut frame,
+        );
         if model.state.syncing || model.state.refreshing {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
         } else {
@@ -147,7 +166,7 @@ impl Pane {
         }
     }
 
-    fn content(&mut self, ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
+    fn content(&mut self, ui: &mut Ui, model: &Model<'_>, scopes: &[Scope], frame: &mut Frame<'_>) {
         let area = ui.max_rect();
         let mut scroll = ScrollArea::vertical().id_salt(self.page.title()).auto_shrink([false, false]);
         if std::mem::take(&mut self.view.scroll_to_top) {
@@ -161,13 +180,13 @@ impl Pane {
             inner.set_width(width);
             inner.spacing_mut().item_spacing = Vec2::new(8.0, 16.0);
             inner.add_space(8.0);
-            self.page(&mut inner, model, frame);
+            self.page(&mut inner, model, scopes, frame);
             inner.add_space(8.0);
             ui.allocate_rect(Rect::from_min_max(area.min, inner.min_rect().max), Sense::hover());
         });
     }
 
-    fn page(&mut self, ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
+    fn page(&mut self, ui: &mut Ui, model: &Model<'_>, scopes: &[Scope], frame: &mut Frame<'_>) {
         let palette = frame.palette;
         let view = &mut self.view;
         let by_period = matches!(self.page, Page::Models | Page::Projects | Page::Machines);
@@ -177,6 +196,10 @@ impl Pane {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| pages::period(ui, &palette, view));
             }
         });
+        let about_usage = by_period || matches!(self.page, Page::Overview | Page::Wrapped);
+        if about_usage && !scopes.is_empty() {
+            scope_strip(ui, &palette, scopes, &mut self.scope);
+        }
         if notices(ui, model, frame) {
             self.page = Page::Notes;
         }
@@ -196,6 +219,25 @@ impl Pane {
             Page::Notes => notes::show(ui, frame),
         }
     }
+}
+
+/// Narrows every number on the page to the machines with one tag.
+fn scope_strip(ui: &mut Ui, palette: &Palette, scopes: &[Scope], scope: &mut Scope) {
+    let labels: Vec<String> = scopes
+        .iter()
+        .map(|scope| match scope {
+            Scope::All => "ALL".to_owned(),
+            Scope::Tag(tag) => tag.to_uppercase(),
+            Scope::Untagged => "UNTAGGED".to_owned(),
+        })
+        .collect();
+    let options: Vec<(usize, &str)> = labels.iter().map(String::as_str).enumerate().collect();
+    let mut index = scopes.iter().position(|each| each == scope).unwrap_or(0);
+    ScrollArea::horizontal().id_salt("scopes").show(ui, |ui| {
+        if segmented(ui, palette, &mut index, &options) {
+            scope.clone_from(&scopes[index]);
+        }
+    });
 }
 
 fn item(ui: &mut Ui, palette: &Palette, glyph: Glyph, label: &str, selected: bool) -> bool {

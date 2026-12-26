@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 
+use aitrack_core::store::machine_tag::{MAX_TAG_CHARS, UPDATE_IT_FIRST, tidy_tag};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontId, Frame as EguiFrame, Layout, Margin, Role, Sense, Stroke, Ui, Vec2,
     WidgetInfo,
@@ -18,8 +19,8 @@ use super::limits::{mark, provider_limits};
 use super::theme::{Palette, bold};
 use super::views::{self, machine_status, strip};
 use super::widgets::{bar, fixed, link, paint_focus, segmented, strong, text};
-use super::{Frame, Model, View};
-use crate::state::{AppState, DailyUsage};
+use super::{Action, Frame, Model, View};
+use crate::state::{AppState, DailyUsage, MachineUsage};
 
 const CHART_DAYS: usize = 30;
 const TOP_MODELS: usize = 5;
@@ -219,18 +220,23 @@ fn top_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, name: &str, basis: &ShareB
     });
 }
 
-const BAR: f32 = 150.0;
+/// A narrow window gives up bar rather than names.
+fn bar_width(ui: &Ui) -> f32 {
+    if ui.available_width() < 560.0 { 56.0 } else { 150.0 }
+}
+
 const SHARE: f32 = 48.0;
 const TOKENS: f32 = 76.0;
 const COST: f32 = 104.0;
 
 fn table_head(ui: &mut Ui, palette: &Palette, what: &str, basis: &ShareBasis) {
+    let bar = bar_width(ui);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             fixed(ui, COST, Align::Max, text("Est. cost", 11.0, palette.ink2));
             fixed(ui, TOKENS, Align::Max, text("Tokens", 11.0, palette.ink2));
             let of = if basis.by_cost { "of cost" } else { "of tokens" };
-            fixed(ui, SHARE + BAR + 8.0, Align::Min, text(format!("Share {of}"), 11.0, palette.ink2));
+            fixed(ui, SHARE + bar + 8.0, Align::Min, text(format!("Share {of}"), 11.0, palette.ink2));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(text(what, 11.0, palette.ink2)));
         });
     });
@@ -249,6 +255,7 @@ struct Line<'a> {
 fn line(ui: &mut Ui, palette: &Palette, basis: &ShareBasis, line: &Line<'_>) -> bool {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, palette.rule));
+    let width = bar_width(ui);
     let row = ui.horizontal(|ui| {
         ui.set_min_height(20.0);
         (line.lead)(ui);
@@ -256,7 +263,7 @@ fn line(ui: &mut Ui, palette: &Palette, basis: &ShareBasis, line: &Line<'_>) -> 
             fixed(ui, COST, Align::Max, strong(spend_label(&line.spend), 13.0, palette.ink));
             fixed(ui, TOKENS, Align::Max, text(format_tokens(line.spend.tokens), 12.0, palette.ink2));
             let share = format_percent(f64::from(share_of(basis, &line.spend)));
-            ui.allocate_ui(Vec2::new(BAR, 6.0), |ui| bar(ui, palette, 6.0, line.parts.iter().copied(), None));
+            ui.allocate_ui(Vec2::new(width, 6.0), |ui| bar(ui, palette, 6.0, line.parts.iter().copied(), None));
             fixed(ui, SHARE, Align::Max, text(share, 12.0, palette.ink2));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let color = if line.muted { palette.ink2 } else { palette.ink };
@@ -358,7 +365,7 @@ pub fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
     });
 }
 
-pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
+pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let state = model.state;
     if !ready(ui, &palette, state) {
@@ -384,6 +391,9 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
                     ui.label(strong(spend_label(&row.spend), 14.0, palette.ink));
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.add(egui::Label::new(strong(&row.name, 14.0, palette.ink)).truncate());
+                        if let Some(tag) = &machine.tag {
+                            chip(ui, &palette, &tag.to_uppercase());
+                        }
                     });
                 });
             });
@@ -402,8 +412,11 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
                     if link(ui, &palette, label, true).clicked() {
                         toggle(view, &row.id);
                     }
+                    ui.add_space(8.0);
+                    tag_link(ui, &palette, view, state, machine);
                 });
             });
+            tag_editor(ui, view, state, frame, machine);
             if open {
                 views::inset(ui, &palette, |ui| views::machine_details(ui, period, state, frame, row));
             }
@@ -412,6 +425,75 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
     if details.machines.len() == 1 {
         let hint = format!("Run {INIT_HINT} with the same data repo on another machine to compare them here.");
         note(ui, &palette, &hint);
+    }
+}
+
+fn chip(ui: &mut Ui, palette: &Palette, label: &str) {
+    EguiFrame::new()
+        .fill(palette.raised)
+        .corner_radius(CornerRadius::same(5))
+        .inner_margin(Margin::symmetric(6, 2))
+        .show(ui, |ui| ui.label(strong(label, 10.0, palette.ink2)));
+}
+
+/// Opens the tag editor, or says why there is none. A machine that never synced has no file to name it in.
+fn tag_link(ui: &mut Ui, palette: &Palette, view: &mut View, state: &AppState, machine: &MachineUsage) {
+    if machine.last_updated.is_empty() {
+        return;
+    }
+    if !machine.taggable {
+        ui.label(text(UPDATE_IT_FIRST, 12.0, palette.ink3)).on_hover_text("Its aitrack is too old to read a tag");
+    } else if state.tagging.as_ref() == Some(&machine.name) {
+        ui.label(text("Saving tag…", 12.0, palette.ink3));
+    } else if view.tag_edit.as_ref().is_none_or(|(name, _)| *name != machine.name) {
+        let label = if machine.tag.is_some() { "Edit tag" } else { "Add tag" };
+        if link(ui, palette, label, state.tagging.is_none()).clicked() {
+            view.tag_edit = Some((machine.name.clone(), machine.tag.clone().unwrap_or_default()));
+            ui.memory_mut(|memory| memory.request_focus(tag_field()));
+        }
+    }
+}
+
+fn tag_field() -> egui::Id {
+    egui::Id::unique("tag")
+}
+
+fn tag_editor(ui: &mut Ui, view: &mut View, state: &AppState, frame: &mut Frame<'_>, machine: &MachineUsage) {
+    let palette = frame.palette;
+    if let Some((_, error)) = state.tag_error.as_ref().filter(|(name, _)| *name == machine.name) {
+        ui.add(egui::Label::new(text(format!("Could not save the tag: {error}"), 12.0, palette.crit_text)).wrap());
+    }
+    let Some((name, mut draft)) = view.tag_edit.take_if(|(name, _)| *name == machine.name) else { return };
+    let mut save = None;
+    let mut cancel = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let edit = egui::TextEdit::singleline(&mut draft)
+            .id(tag_field())
+            .hint_text("work, personal, …")
+            .char_limit(MAX_TAG_CHARS)
+            .desired_width(180.0);
+        let response = ui.add(edit);
+        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("Tag for {name}")));
+        let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+        cancel = escape;
+        if link(ui, &palette, "Save", true).clicked() || (response.lost_focus() && enter) {
+            save = Some(draft.clone());
+        }
+        if machine.tag.is_some() && link(ui, &palette, "Remove", true).clicked() {
+            save = Some(String::new());
+        }
+        cancel |= link(ui, &palette, "Cancel", true).clicked();
+        for tag in view.tags.iter().filter(|tag| Some(*tag) != machine.tag.as_ref()) {
+            if link(ui, &palette, &tag.to_uppercase(), true).on_hover_text("Use this tag").clicked() {
+                save = Some(tag.clone());
+            }
+        }
+    });
+    if let Some(tag) = save {
+        frame.act(Action::SetTag(name, tidy_tag(&tag)));
+    } else if !cancel {
+        view.tag_edit = Some((name, draft));
     }
 }
 

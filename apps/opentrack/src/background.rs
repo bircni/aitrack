@@ -10,6 +10,7 @@ use aitrack_core::data::types::MachineFile;
 use aitrack_core::env::Env;
 use aitrack_core::output::Level;
 use aitrack_core::quota::{QuotaOptions, QuotaResult, fetch_quota};
+use aitrack_core::store::machine_tag::set_machine_tag;
 use aitrack_core::sync::{SyncOptions, sync_data};
 use aitrack_core::time::Clock;
 use serde::Serialize;
@@ -175,6 +176,21 @@ impl Deps for LiveDeps {
             .inspect_err(|error| self.log.event(Level::Error, &format!("sync failed: {error}")))
     }
 
+    fn set_tag(&self, machine: &str, name: Option<&str>) -> Result<(), String> {
+        let tagged = {
+            let core = self.core();
+            core.with_repo_lock(|guard| {
+                let git = guard.git().clone().with_timeout(Some(GIT_TIMEOUT));
+                set_machine_tag(&core, guard, &git, machine, name)
+            })
+        };
+        match &tagged {
+            Ok(()) => self.log.status(Level::Info, "tag", "ok"),
+            Err(error) => self.log.status(Level::Warn, "tag", &format!("failed: {error}")),
+        }
+        tagged.map_err(|error| error.to_string())
+    }
+
     fn save_settings(&self, settings: &Settings) -> Result<(), String> {
         write_settings(&self.settings_path, settings)
             .map_err(|error| error.to_string())
@@ -272,6 +288,11 @@ impl Background {
     pub fn refresh_in_background(self: &Arc<Self>, force: bool) {
         let background = Arc::clone(self);
         std::thread::spawn(move || background.service.refresh(force));
+    }
+
+    pub fn tag_in_background(self: &Arc<Self>, machine: String, name: Option<String>) {
+        let background = Arc::clone(self);
+        std::thread::spawn(move || background.service.set_tag(&machine, name.as_deref()));
     }
 
     pub fn sync_in_background(self: &Arc<Self>) {
