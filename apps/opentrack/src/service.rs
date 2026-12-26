@@ -10,6 +10,7 @@ use indexmap::IndexMap;
 
 use crate::alerts::{Alert, AlertRules, budget_alert, due_alerts, prune_fired};
 use crate::cache::CachedState;
+use crate::limit_history::LimitHistory;
 use crate::pace::parse_ms;
 use crate::settings::Settings;
 use crate::state::{AppState, ProviderState, SyncOutcome};
@@ -41,6 +42,7 @@ pub trait Deps: Send + Sync {
     fn on_state(&self, state: Arc<AppState>);
     fn on_alert(&self, alert: &Alert);
     fn persist(&self, cache: &CachedState);
+    fn persist_limits(&self, limits: &LimitHistory);
     /// Reads only `providers`' logs. The one-line outcome and the machine file it built.
     fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String>;
     /// Names `machine` in the data repo, or clears its name.
@@ -102,6 +104,9 @@ struct Inner {
     budget_error: Option<String>,
     /// Counts budget edits, so a load that began before one does not bring the old budget back.
     budget_edits: u64,
+    limits: Arc<LimitHistory>,
+    /// The history changed since it was last written.
+    limits_changed: bool,
     syncing: bool,
     sync_result: Option<SyncOutcome>,
 }
@@ -122,7 +127,7 @@ pub struct QuotaService<D: Deps> {
 }
 
 impl<D: Deps> QuotaService<D> {
-    pub fn new(deps: D, settings: Settings, cache: Option<CachedState>) -> Self {
+    pub fn new(deps: D, settings: Settings, cache: Option<CachedState>, limits: LimitHistory) -> Self {
         let cache = cache.unwrap_or_default();
         let now = deps.now();
         let mut runtime = IndexMap::new();
@@ -160,6 +165,8 @@ impl<D: Deps> QuotaService<D> {
             tag_error: None,
             budget_error: None,
             budget_edits: 0,
+            limits: Arc::new(limits),
+            limits_changed: false,
             syncing: false,
             sync_result: None,
         };
@@ -268,6 +275,7 @@ impl<D: Deps> QuotaService<D> {
             month: usage.and_then(|u| u.month),
             budget: usage.and_then(|u| u.budget),
             budget_error: inner.budget_error.clone(),
+            limits: Arc::clone(&inner.limits),
             usage_error: inner.usage_error.clone(),
             updated_at: inner.cache.updated_at.clone(),
             usage_updated_at: inner.cache.usage_updated_at.clone(),
@@ -438,7 +446,7 @@ impl<D: Deps> QuotaService<D> {
     }
 
     fn persist(&self) {
-        let cache = {
+        let (cache, limits) = {
             let mut inner = self.lock();
             let now = self.deps.now();
             inner.cache.fired = prune_fired(&self.deps.clock(), &inner.cache.fired, now);
@@ -449,9 +457,13 @@ impl<D: Deps> QuotaService<D> {
                 .map(|(key, r)| (key.clone(), r.next_attempt_at))
                 .collect();
             inner.cache.rate_limited_until = limited;
-            inner.cache.clone()
+            let limits = std::mem::take(&mut inner.limits_changed).then(|| Arc::clone(&inner.limits));
+            (inner.cache.clone(), limits)
         };
         self.deps.persist(&cache);
+        if let Some(limits) = limits {
+            self.deps.persist_limits(&limits);
+        }
         self.emit();
     }
 
@@ -460,7 +472,7 @@ impl<D: Deps> QuotaService<D> {
         let now = self.deps.now();
         let alerts = {
             let mut inner = self.lock();
-            let Inner { runtime, cache, settings, .. } = &mut *inner;
+            let Inner { runtime, cache, settings, limits, limits_changed, .. } = &mut *inner;
             let runtime = runtime.entry(key.to_owned()).or_default();
             runtime.refreshing = false;
             let alerts = match result {
@@ -468,6 +480,12 @@ impl<D: Deps> QuotaService<D> {
                     runtime.error = None;
                     runtime.next_attempt_at = now + REFRESH_INTERVAL_MS;
                     cache.updated_at = Some(iso(now));
+                    let mut history = (**limits).clone();
+                    history.record(&self.deps.clock(), &snapshot, now);
+                    if history != **limits {
+                        *limits = Arc::new(history);
+                        *limits_changed = true;
+                    }
                     let alerts = if settings.notifications {
                         self.alerts_for(key, &snapshot, settings.alert_rules(), cache, now)
                     } else {
@@ -645,6 +663,7 @@ mod tests {
         states: Mutex<Vec<AppState>>,
         alerts: Mutex<Vec<Alert>>,
         persisted: Mutex<Vec<CachedState>>,
+        limits: Mutex<Vec<LimitHistory>>,
         usage_fails: AtomicBool,
         sync_fails: AtomicBool,
         syncs: AtomicUsize,
@@ -685,6 +704,9 @@ mod tests {
         }
         fn persist(&self, cache: &CachedState) {
             self.persisted.lock().unwrap().push(cache.clone());
+        }
+        fn persist_limits(&self, limits: &LimitHistory) {
+            self.limits.lock().unwrap().push(limits.clone());
         }
         fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String> {
             self.syncs.fetch_add(1, Ordering::SeqCst);
@@ -735,7 +757,7 @@ mod tests {
     ) -> (Arc<Fake>, QuotaService<Arc<Fake>>) {
         *fake.now.lock().unwrap() = START;
         let fake = Arc::new(fake);
-        let service = QuotaService::new(std::sync::Arc::clone(&fake), settings, cache);
+        let service = QuotaService::new(std::sync::Arc::clone(&fake), settings, cache, LimitHistory::default());
         (fake, service)
     }
 
@@ -804,6 +826,20 @@ mod tests {
             service.set_budget(None);
             assert_eq!((service.state().budget, service.state().budget_error), (Some(50.0), Some("read-only".into())));
         }
+    }
+
+    #[test]
+    fn writes_the_limit_history_only_when_a_reading_adds_to_it() {
+        let used = Arc::new(Mutex::new(40.0));
+        let reading = Arc::clone(&used);
+        let quota: QuotaFn = Box::new(move |key, _| Some(Ok(ok(key, *reading.lock().unwrap(), START))));
+        let (fake, service) = harness_with(Fake { quota: Some(quota), ..Fake::default() }, only(&["codex"]), None);
+        for percent in [40.0, 40.0, 30.0, 60.0] {
+            *used.lock().unwrap() = percent;
+            service.refresh(true);
+        }
+        assert_eq!(fake.limits.lock().unwrap().len(), 2);
+        assert_eq!(fake.limits.lock().unwrap().last(), Some(&*service.state().limits));
     }
 
     #[test]

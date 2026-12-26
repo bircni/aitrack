@@ -7,6 +7,7 @@ mod cache;
 #[cfg(test)]
 mod goldens;
 mod instance;
+mod limit_history;
 mod logs;
 #[cfg(target_os = "macos")]
 mod macos;

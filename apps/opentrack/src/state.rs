@@ -6,6 +6,7 @@ use aitrack_core::quota::{QuotaError, QuotaSnapshot};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::limit_history::LimitHistory;
 use crate::usage::{LoadedUsage, MonthUsage, Scope};
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
@@ -154,6 +155,8 @@ pub struct AppState {
     pub budget: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget_error: Option<String>,
+    #[serde(skip)]
+    pub limits: Arc<LimitHistory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
