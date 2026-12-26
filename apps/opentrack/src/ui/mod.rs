@@ -16,6 +16,7 @@ mod wrapped;
 
 use std::sync::Arc;
 
+use aitrack_core::data::trend::Trend;
 use aitrack_core::time::Clock;
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Mesh, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
 
@@ -27,7 +28,7 @@ use self::window::Page;
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::system::SettingErrors;
-use crate::usage::{LoadedUsage, UsageDetails};
+use crate::usage::{LoadedUsage, MonthUsage, UsageDetails};
 use crate::whats_new;
 
 pub const WIDTH: f32 = 340.0;
@@ -169,6 +170,8 @@ impl<K: PartialEq, V, S> Memo<K, V, S> {
 /// What the popup, or the window, remembers between frames.
 pub struct View {
     pub period: Period,
+    /// The days the trends page looks back.
+    pub trend_days: i64,
     pub open_row: Option<String>,
     /// The year recapped; the newest until one is picked.
     pub wrapped_year: Option<i16>,
@@ -181,12 +184,14 @@ pub struct View {
     year: Memo<(), UsageGrid>,
     details: Memo<(), UsageDetails, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
+    trend: Memo<i64, (Trend, MonthUsage), LoadedUsage>,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
             period: Period::Month,
+            trend_days: pages::TREND_SPANS[0].0,
             open_row: None,
             wrapped_year: None,
             shortcut: None,
@@ -196,6 +201,7 @@ impl Default for View {
             year: Memo::default(),
             details: Memo::default(),
             machine_rows: Memo::default(),
+            trend: Memo::default(),
         }
     }
 }

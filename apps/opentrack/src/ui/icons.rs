@@ -243,6 +243,7 @@ pub enum Glyph {
     Layers,
     Folder,
     Gauge,
+    Trend,
     Calendar,
     Refresh,
     Sliders,
@@ -273,6 +274,7 @@ fn glyph_lines(glyph: Glyph) -> Polylines {
         Glyph::Layers => parse("M12 3.5 21 8.5 12 13.5 3 8.5ZM3.5 12.5 12 17 20.5 12.5M3.5 16.5 12 21 20.5 16.5"),
         Glyph::Folder => parse("M3.5 18V6.5H9.5L12 9H20.5V18Z"),
         Glyph::Gauge => parse("M4.5 17.5a8.5 8.5 0 1 1 15 0M12 13.5 15.5 9"),
+        Glyph::Trend => parse("M3.5 17 9 11.5 13 15.5 20.5 7M15 7h5.5v5.5"),
         Glyph::Calendar => {
             [parse(&rounded_rect(4.0, 5.5, 16.0, 14.5, 2.0)), parse("M4 10h16M8.5 3.5v4M15.5 3.5v4")].concat()
         }

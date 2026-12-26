@@ -25,6 +25,7 @@ const ITEM: f32 = 32.0;
 pub enum Page {
     #[default]
     Overview,
+    Trends,
     Models,
     Projects,
     Machines,
@@ -34,8 +35,9 @@ pub enum Page {
     Notes,
 }
 
-const PAGES: [(Page, &str, Glyph); 6] = [
+const PAGES: [(Page, &str, Glyph); 7] = [
     (Page::Overview, "Overview", Glyph::Grid),
+    (Page::Trends, "Trends", Glyph::Trend),
     (Page::Models, "Models", Glyph::Layers),
     (Page::Projects, "Projects", Glyph::Folder),
     (Page::Machines, "Machines", Glyph::Laptop),
@@ -43,14 +45,20 @@ const PAGES: [(Page, &str, Glyph); 6] = [
     (Page::Wrapped, "Wrapped", Glyph::Calendar),
 ];
 
-const KEYS: [Key; 6] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6];
+const KEYS: [Key; 7] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7];
 
 impl Page {
     fn title(self) -> String {
         match self {
             Self::Settings => "Settings".into(),
             Self::Notes => format!("What's new in {}", crate::whats_new::VERSION),
-            Self::Overview | Self::Models | Self::Projects | Self::Machines | Self::Limits | Self::Wrapped => {
+            Self::Overview
+            | Self::Trends
+            | Self::Models
+            | Self::Projects
+            | Self::Machines
+            | Self::Limits
+            | Self::Wrapped => {
                 PAGES.iter().find(|(page, ..)| *page == self).map_or_else(String::new, |(_, title, _)| (*title).into())
             }
         }
@@ -194,9 +202,13 @@ impl Pane {
             ui.label(strong(self.page.title(), 20.0, palette.ink));
             if by_period {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| pages::period(ui, &palette, view));
+            } else if self.page == Page::Trends {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    segmented(ui, &palette, &mut view.trend_days, &pages::TREND_SPANS);
+                });
             }
         });
-        let about_usage = by_period || matches!(self.page, Page::Overview | Page::Wrapped);
+        let about_usage = by_period || matches!(self.page, Page::Overview | Page::Trends | Page::Wrapped);
         if about_usage && !scopes.is_empty() {
             scope_strip(ui, &palette, scopes, &mut self.scope);
         }
@@ -206,6 +218,7 @@ impl Pane {
         let view = &mut self.view;
         match self.page {
             Page::Overview => pages::overview(ui, view, model, frame),
+            Page::Trends => pages::trends(ui, view, model, frame),
             Page::Models => pages::models(ui, view, model, frame),
             Page::Projects => pages::projects(ui, view, model, frame),
             Page::Machines => pages::machines(ui, view, model, frame),

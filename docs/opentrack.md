@@ -24,12 +24,16 @@ the details.
   the last 30 days, a column per day for the last two weeks, and the three models that cost most.
   Numbers come from the same report builder as `aitrack usage`, so they match the CLI.
 - **Dashboard window** — a resizable window opened from the popup or with **Dashboard** in the tray
-  menu; it comes back where you left it. Cmd or Ctrl with 1 to 6 picks a page, with comma opens
+  menu; it comes back where you left it. Cmd or Ctrl with 1 to 7 picks a page, with comma opens
   Settings, with R refreshes and with W closes it. Closing it leaves opentrack running in the tray.
   On macOS it has a Dock icon while open. Its pages:
   - **Overview** — cost for today, 7 days, 30 days and all time, every limit, cost per day stacked by
     provider, and a year of activity: a column per week from Monday with the current streak, the
     longest streak and the peak day. Hover a day for its cost.
+  - **Trends** — cost over 30 or 90 days, or 52 weeks, stacked by provider and set against the same
+    time before once your usage goes back that far. The forecast for the calendar month is an
+    estimate: what the month has cost so far, plus the daily mean of the last 28 days for each day
+    left. It needs a week of usage.
   - **Models** — every model used in the chosen period with its share, tokens and cost.
   - **Projects** — projects (the git `owner/repo` of the folder the work ran in), the same way; open
     one for its split per provider. Usage that no project explains is shown as `(unattributed)`, and
