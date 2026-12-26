@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 
-use crate::data::types::{MachineDays, ProviderDay};
+use crate::data::types::{MachineDays, ProviderDay, TokenCounts};
 use crate::day::Day;
 use crate::pricing::cost::{PriceMode, resolve_model_cost};
 use crate::pricing::model_pricing::ModelPricing;
@@ -23,21 +23,19 @@ fn compact_provider_day(pricing: &ModelPricing, provider: &str, date: Day, day: 
     if is_compacted_day(day) {
         return day.clone();
     }
-    let mut totals = day.totals.clone();
-    if totals.cost_usd.is_none() {
-        // Pricing the models now keeps the day's cost once they are gone.
-        let date = date.to_string();
-        let costs: Vec<Option<f64>> = day
-            .by_model
-            .iter()
-            .map(|(model, counts)| {
-                resolve_model_cost(pricing, provider, model, counts, Some(&date), PriceMode::Merge, None)
-            })
-            .collect();
-        if !costs.is_empty() && costs.iter().all(Option::is_some) {
-            totals.set_cost(costs.iter().flatten().fold(0.0, |sum, cost| sum + cost));
-        } else if totals.input_tokens + totals.output_tokens > 0 {
-            totals.has_unpriced_tokens = Some(true);
+    // Pricing the models now keeps the day's cost once they are gone.
+    let date = date.to_string();
+    let mut totals = TokenCounts { cost_usd: None, has_unpriced_tokens: None, ..day.totals.clone() };
+    for (model, counts) in &day.by_model {
+        match resolve_model_cost(pricing, provider, model, counts, Some(&date), PriceMode::Merge, None) {
+            Some(cost) => {
+                totals.set_cost(totals.cost_usd.unwrap_or(0.0) + cost);
+                if counts.cost_usd.is_some() && counts.has_unpriced_tokens == Some(true) {
+                    totals.has_unpriced_tokens = Some(true);
+                }
+            }
+            None if counts.input_tokens + counts.output_tokens > 0 => totals.has_unpriced_tokens = Some(true),
+            None => {}
         }
     }
     ProviderDay {

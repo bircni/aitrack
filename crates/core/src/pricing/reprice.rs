@@ -2,6 +2,7 @@
 
 use super::cost::{FallbackCollector, PriceMode, resolve_model_cost};
 use super::model_pricing::ModelPricing;
+use crate::data::aggregate::{has_unpriced_usage, settle_total_cost};
 use crate::data::compact::COMPACTED_MODEL;
 use crate::data::types::{MachineDays, ProviderDay, TokenCounts};
 use crate::store::validate::approximately_equal;
@@ -49,32 +50,16 @@ fn reprice_provider_day(
     day: &mut ProviderDay,
     fallbacks: Option<&FallbackCollector>,
 ) -> RepriceResult {
-    let mut day_total = 0.0;
-    let mut model_count = 0;
-    let mut cost_complete = true;
     let mut result = RepriceResult::default();
-    let previous_total = day.totals.cost_usd;
     for (model, counts) in &mut day.by_model {
-        model_count += 1;
         if model == COMPACTED_MODEL {
-            // The models are gone, so the stored cost cannot be repriced.
-            match counts.cost_usd {
-                Some(cost) => day_total += cost,
-                None => cost_complete = false,
-            }
-            continue;
+            continue; // The models are gone, so the stored cost cannot be repriced.
         }
         let Some(cost) =
             resolve_model_cost(pricing, provider, model, counts, Some(date), PriceMode::Recompute, fallbacks)
         else {
-            match counts.cost_usd {
-                Some(stored) => {
-                    day_total += stored;
-                    if provider == "claude_code" {
-                        result.legacy_skipped += 1;
-                    }
-                }
-                None => cost_complete = false,
+            if counts.cost_usd.is_some() && provider == "claude_code" {
+                result.legacy_skipped += 1;
             }
             continue;
         };
@@ -85,23 +70,14 @@ fn reprice_provider_day(
             counts.clear_unpriced();
             result.touched = true;
         }
-        day_total += cost;
     }
-    if day.totals.has_unpriced_tokens == Some(true)
-        && !day.by_model.values().any(|c| c.has_unpriced_tokens == Some(true))
-    {
+    let previous = day.totals.clone();
+    if previous.has_unpriced_tokens == Some(true) && !day.by_model.values().any(has_unpriced_usage) {
         day.totals.clear_unpriced();
-        result.touched = true;
     }
-    // A day total is only safe to re-derive once every model in it has a cost.
-    if model_count > 0
-        && cost_complete
-        && day.totals.cost_usd.is_none_or(|total| !approximately_equal(total, day_total))
-    {
-        day.totals.set_cost(day_total);
-        result.touched = true;
-    }
-    if rescale_project_costs(day, previous_total) {
+    settle_total_cost(day);
+    result.touched |= day.totals != previous;
+    if rescale_project_costs(day, previous.cost_usd) {
         result.touched = true;
     }
     result

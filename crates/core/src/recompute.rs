@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::Core;
 use crate::data::compact::compact_days;
 use crate::data::local_data::{build_machine_data, canonical_days, machine_has_data, merge_persisted_days};
-use crate::data::types::{MachineDays, MachineFile};
+use crate::data::types::{CURRENT_SCHEMA_VERSION, MachineDays, MachineFile};
 use crate::error::{Error, Result};
 use crate::git::{Git, commit_data_changes};
 use crate::machine_id::machine_data_filename;
@@ -107,7 +107,11 @@ fn repair_own_file(core: &Core, git: &Git, path: &Path, check: &MachineFileCheck
     if let Some(machine) = committed.as_ref().and_then(|c| c.machine.as_ref()) {
         core.output.warn(&format!("  Restoring {} from its last commit.", name(path)));
         return Some(Loaded {
-            machine: MachineFile { days: local.merged(Some(&machine.days)), ..machine.clone() },
+            machine: MachineFile {
+                schema_version: CURRENT_SCHEMA_VERSION,
+                days: local.merged(Some(&machine.days)),
+                ..machine.clone()
+            },
             touched: true,
             own_rebuild: true,
         });
@@ -138,7 +142,8 @@ fn refresh_own_file(core: &Core, machine: &MachineFile, local: &Local<'_>) -> Lo
         }
     }
     let touched = tokens_json(&days) != tokens_json(&canonical_days(&machine.days));
-    Loaded { machine: MachineFile { days, ..machine.clone() }, touched, own_rebuild: true }
+    let machine = MachineFile { schema_version: CURRENT_SCHEMA_VERSION, days, ..machine.clone() };
+    Loaded { machine, touched, own_rebuild: true }
 }
 
 fn report_legacy_skipped(core: &Core, skipped: usize, state: &str) {

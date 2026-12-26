@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use aitrack_core::Core;
+use aitrack_core::data::types::{MachineFile, MachineTag};
 use aitrack_core::env::Env;
 use aitrack_core::output::{Level, VecOutput};
 use aitrack_core::recompute::{RecomputeOptions, recompute_costs};
@@ -228,6 +229,13 @@ fn commit_unpushed(m: &Machine, subject: &str, day: &str) {
     git(&m.repo(), &["commit", "-qam", subject]);
 }
 
+fn commit_tag(m: &Machine, name: &str, updated_at: &str) {
+    let mut file: MachineFile = serde_json::from_str(&m.file("a.json")).unwrap();
+    file.machine_tag = Some(MachineTag { name: Some(name.to_owned()), updated_at: updated_at.parse().unwrap() });
+    std::fs::write(m.repo().join("data/a.json"), serde_json::to_string_pretty(&file).unwrap()).unwrap();
+    git(&m.repo(), &["commit", "-qam", "sync: a tagged"]);
+}
+
 #[test]
 fn merges_a_diverged_sync_commit_per_day_but_never_a_recompute_commit() {
     use aitrack_core::git::{GitError, pull};
@@ -240,6 +248,8 @@ fn merges_a_diverged_sync_commit_per_day_but_never_a_recompute_commit() {
 
     let second = Machine::new(root.path(), "second", &remote, &[("machineId", "\"a\"")]);
     commit_unpushed(&second, "sync: a at earlier", "2026-03-01");
+    commit_tag(&second, "old", "2026-03-01T00:00:00Z");
+    commit_tag(&first, "work", "2026-03-02T00:00:00Z");
     first.log_day("s.jsonl", "2026-03-09", "m2", 70);
     sync_data(&first.core().0, SyncOptions::default()).unwrap();
 
@@ -266,6 +276,7 @@ fn merges_a_diverged_sync_commit_per_day_but_never_a_recompute_commit() {
     let file: serde_json::Value = serde_json::from_str(&second.file("a.json")).unwrap();
     let days: Vec<&String> = file["days"].as_object().unwrap().keys().collect();
     assert_eq!(days, ["2026-03-01", "2026-03-08", "2026-03-09"], "both sides' days survive");
+    assert_eq!(file["machineTag"]["name"], "work", "the newest tag wins, and syncs keep it");
     assert_eq!(git(&second.repo(), &["status", "--porcelain"]), "");
 
     let third = Machine::new(root.path(), "third", &remote, &[("machineId", "\"a\"")]);
@@ -292,6 +303,7 @@ fn recompute_restores_a_corrupt_file_from_its_last_commit_and_renames_move_files
     assert_eq!(recompute_costs(&core, RecomputeOptions::default()).unwrap().changed, 0);
 
     let mispriced = a.file("a.json").replace("\"hostname\": \"a\"", "\"hostname\": \"b\"").replace("0.002025", "9");
+    let mispriced = mispriced.replace("\"schemaVersion\": 3", "\"schemaVersion\": 2");
     std::fs::write(a.repo().join("data/b.json"), mispriced).unwrap();
     std::fs::write(a.repo().join("data/a.json"), "{ truncated").unwrap();
     let refused = sync_data(&core, SyncOptions::default()).unwrap_err();
@@ -302,6 +314,7 @@ fn recompute_restores_a_corrupt_file_from_its_last_commit_and_renames_move_files
     assert!(a.file("a.json").contains("\"lastUpdated\": \"2026-03-10T13:00:00.000Z\""));
     let other = a.file("b.json");
     assert!(other.contains("0.002025") && other.contains("\"lastUpdated\": \"2026-03-10T12:00:00.000Z\""), "{other}");
+    assert!(other.contains("\"schemaVersion\": 2"), "its owner may still run an aitrack that cannot read version 3");
     assert!(later_output.messages().iter().any(|(_, m)| m == "  Restoring a.json from its last commit."));
     assert!(git(&remote, &["log", "-1", "--format=%s", "main"]).starts_with("recompute: refresh costs at "));
 

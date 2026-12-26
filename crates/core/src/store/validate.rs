@@ -1,10 +1,14 @@
 //! Reading a machine file the way 4.x does: skip what cannot be trusted, drop only what can be lost.
 
 use indexmap::IndexMap;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::encryption::{ENCRYPTION_PASSPHRASE_ENV, decrypt_envelope, is_encrypted_envelope};
-use crate::data::types::{CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, ProviderDay, TokenCounts};
+use crate::data::aggregate::summed_cost;
+use crate::data::types::{
+    CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, MachineTag, ProviderDay, TokenCounts,
+};
 use crate::day::Day;
 use crate::js::is_inherited_key;
 use crate::time::UNKNOWN_TIMEZONE;
@@ -162,6 +166,7 @@ const fn field(counts: &TokenCounts, index: usize) -> Option<u64> {
 fn check_provider_day(
     value: &Map<String, Value>,
     path: &str,
+    version: u32,
     options: ValidationOptions,
 ) -> Result<ProviderDay, String> {
     let totals = check_token_counts(value.get("totals").unwrap_or(&Value::Null), &format!("{path}.totals"))?;
@@ -176,15 +181,15 @@ fn check_provider_day(
             }
         }
     }
+    // Before version 3 a total could hold a cost its models lack.
+    let comparable = version >= 3 || by_model.values().all(|c| c.cost_usd.is_some());
     if !options.allow_inconsistent_cost_totals
         && let Some(total) = totals.cost_usd
         && !by_model.is_empty()
-        && by_model.values().all(|c| c.cost_usd.is_some())
+        && comparable
+        && !approximately_equal(total, summed_cost(by_model.values()).unwrap_or(0.0))
     {
-        let sum = by_model.values().fold(0.0, |sum, c| sum + c.cost_usd.unwrap_or(0.0));
-        if !approximately_equal(total, sum) {
-            return Err(format!("{path}.totals.costUSD must equal the sum of byModel.costUSD"));
-        }
+        return Err(format!("{path}.totals.costUSD must equal the sum of byModel.costUSD"));
     }
     let by_project = match value.get("byProject") {
         None => None,
@@ -206,18 +211,18 @@ fn schema_version(file: &Map<String, Value>) -> u64 {
     file.get("schemaVersion").and_then(token_count).filter(|v| *v > 0).unwrap_or(1)
 }
 
-/// Brings a parsed file up to the current schema; v1 files gain `timezone: "unknown"` and `dayBucket: "local"`.
-fn apply_migrations(file: &Map<String, Value>) -> Result<Map<String, Value>, (String, Failure)> {
+/// Brings a parsed file up to version 2, the oldest one written; v1 files gain `timezone: "unknown"` and `dayBucket: "local"`.
+fn apply_migrations(file: &Map<String, Value>) -> Result<(Map<String, Value>, u32), (String, Failure)> {
     let version = schema_version(file);
-    let current = u64::from(CURRENT_SCHEMA_VERSION);
-    if version > current {
+    let supported = u32::try_from(version).ok().filter(|version| *version <= CURRENT_SCHEMA_VERSION);
+    let Some(supported) = supported else {
         return Err((
             format!(
-                "machine file schemaVersion {version} is newer than this aitrack understands (supports up to {current}); upgrade aitrack"
+                "machine file schemaVersion {version} is newer than this aitrack understands (supports up to {CURRENT_SCHEMA_VERSION}); upgrade aitrack"
             ),
             Failure::FutureSchema,
         ));
-    }
+    };
     let mut file = file.clone();
     if version == 1 {
         let zone = file
@@ -226,11 +231,10 @@ fn apply_migrations(file: &Map<String, Value>) -> Result<Map<String, Value>, (St
             .filter(|z| !z.is_empty())
             .unwrap_or(UNKNOWN_TIMEZONE)
             .to_owned();
-        file.insert("schemaVersion".into(), Value::from(2));
         file.insert("timezone".into(), Value::from(zone));
         file.insert("dayBucket".into(), Value::from("local"));
     }
-    Ok(file)
+    Ok((file, supported.max(2)))
 }
 
 /// Validates a parsed machine file, reporting nothing.
@@ -242,7 +246,7 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
         encrypted: false,
     };
     let Some(root) = data.as_object() else { return skip("root must be an object".into(), Failure::Corrupt) };
-    let migrated = match apply_migrations(root) {
+    let (migrated, schema_version) = match apply_migrations(root) {
         Ok(migrated) => migrated,
         Err((reason, failure)) => return skip(reason, failure),
     };
@@ -299,7 +303,7 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
                     reason,
                 });
             }
-            match check_provider_day(&fields, &path, options) {
+            match check_provider_day(&fields, &path, schema_version, options) {
                 Ok(provider_day) => {
                     provider_days.insert(provider.clone(), provider_day);
                 }
@@ -310,11 +314,13 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
     }
     MachineFileCheck {
         machine: Some(MachineFile {
-            schema_version: CURRENT_SCHEMA_VERSION,
+            schema_version,
             hostname,
             timezone,
             day_bucket,
             last_updated,
+            // A label is never worth losing the file over.
+            machine_tag: migrated.get("machineTag").and_then(|tag| MachineTag::deserialize(tag).ok()),
             days,
         }),
         diagnostics,

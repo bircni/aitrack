@@ -1,10 +1,12 @@
 use indexmap::IndexMap;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::day::Day;
 
-/// A file without `schemaVersion` is version 1; migrations upgrade older files on read.
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+/// What a machine writes its own file as. Version 1 has no `schemaVersion`; 3 added `machineTag`, and
+/// a day's total cost is always the sum of its models'.
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 /// Token counts and their estimated cost. Optional fields are omitted, never written as `null`, in the
 /// key order machine files use.
@@ -170,16 +172,36 @@ pub enum DayBucket {
 /// A machine file's days: provider days by calendar day.
 pub type MachineDays = IndexMap<Day, IndexMap<String, ProviderDay>>;
 
+/// The label a user gave a machine, such as `work`. Clearing it is kept as a dated `None`, so that a
+/// machine which has not seen it yet cannot bring the old name back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineTag {
+    pub name: Option<String>,
+    pub updated_at: Timestamp,
+}
+
+impl MachineTag {
+    #[must_use]
+    pub fn newest(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        a.into_iter().chain(b).max_by_key(|tag| tag.updated_at)
+    }
+}
+
 /// `data/<machineId>.json` in the user's data repo.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MachineFile {
+    /// As read, so rewriting another machine's file does not lock out the older aitrack it still runs.
     pub schema_version: u32,
     pub hostname: String,
     /// IANA zone of the producing machine, or `unknown`.
     pub timezone: String,
     pub day_bucket: DayBucket,
     pub last_updated: String,
+    /// Not `tag`, which the encryption envelope uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_tag: Option<MachineTag>,
     pub days: MachineDays,
 }
 
@@ -224,7 +246,7 @@ mod tests {
 
     #[test]
     fn round_trips_a_machine_file_with_its_map_order() {
-        let text = r#"{"schemaVersion":2,"hostname":"mb","timezone":"Europe/Berlin","dayBucket":"local","lastUpdated":"2026-03-08T10:00:00.000Z","days":{"2026-03-07":{"codex":{"byModel":{"gpt-5":{"inputTokens":1,"outputTokens":1},"gpt-4":{"inputTokens":2,"outputTokens":0}},"totals":{"inputTokens":3,"outputTokens":1,"costUSD":45000}}}}}"#;
+        let text = r#"{"schemaVersion":3,"hostname":"mb","timezone":"Europe/Berlin","dayBucket":"local","lastUpdated":"2026-03-08T10:00:00.000Z","machineTag":{"name":null,"updatedAt":"2026-03-08T10:00:00Z"},"days":{"2026-03-07":{"codex":{"byModel":{"gpt-5":{"inputTokens":1,"outputTokens":1},"gpt-4":{"inputTokens":2,"outputTokens":0}},"totals":{"inputTokens":3,"outputTokens":1,"costUSD":45000}}}}}"#;
         let file: MachineFile = serde_json::from_str(text).unwrap();
         assert_eq!(file.day_bucket, DayBucket::Local);
         assert_eq!(js::to_string(&file).unwrap(), text);

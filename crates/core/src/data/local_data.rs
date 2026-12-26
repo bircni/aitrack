@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 
+use crate::data::aggregate::settle_total_cost;
 use crate::data::compact::{compact_days, is_compacted_day};
 use crate::data::types::{
     CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, DayMap, MachineDays, MachineFile, ProviderDay, TokenCounts,
@@ -62,6 +63,7 @@ pub fn build_machine_data(
         timezone: timezone.to_owned(),
         day_bucket: DayBucket::Local,
         last_updated: iso_millis(now),
+        machine_tag: None,
         days,
     }
 }
@@ -124,6 +126,7 @@ pub fn merge_persisted_days(persisted: Option<&MachineDays>, fresh: &MachineDays
                 Some(_) => {}
             }
         }
+        providers.values_mut().for_each(settle_total_cost);
         let mut sorted: Vec<(String, ProviderDay)> = providers.into_iter().collect();
         sorted.sort_by(|a, b| locale_compare(&a.0, &b.0));
         days.insert(date, sorted.into_iter().collect());
