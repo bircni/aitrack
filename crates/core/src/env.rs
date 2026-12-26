@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::js;
-
 /// The process environment, captured once at the entry point so the rest of the core never reads globals.
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -32,7 +30,7 @@ impl Env {
     /// A variable's trimmed value; one set to whitespace counts as unset.
     #[must_use]
     pub fn var(&self, name: &str) -> Option<&str> {
-        self.vars.get(name).map(|value| js::trim(value)).filter(|value| !value.is_empty())
+        self.vars.get(name).map(|value| value.trim()).filter(|value| !value.is_empty())
     }
 
     /// A variable exactly as set, for values where whitespace is meaningful, such as the encryption passphrase.

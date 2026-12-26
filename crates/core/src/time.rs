@@ -89,7 +89,7 @@ impl Clock {
 
 /// `new Date(ms)`: the instant `ms` milliseconds after the epoch, `None` when it is not one jiff can hold.
 #[must_use]
-pub fn from_js_millis(ms: f64) -> Option<Timestamp> {
+pub fn from_millis(ms: f64) -> Option<Timestamp> {
     if !ms.is_finite() {
         return None;
     }
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn parses_timestamps_as_node_does_in_every_fixture_zone() {
         let rows: Vec<(String, String, Option<i64>, Option<String>)> =
-            serde_json::from_str(include_str!("../tests/fixtures/js/timestamps.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/parsing/timestamps.json")).unwrap();
         for (text, zone, millis, day) in rows {
             let clock = Clock::in_zone(&zone).unwrap();
             let parsed = clock.parse_timestamp(&text);

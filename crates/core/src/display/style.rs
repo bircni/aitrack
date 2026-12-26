@@ -1,4 +1,4 @@
-//! Terminal colour as chalk applies it, so styled output matches 4.x byte for byte.
+//! Terminal colour.
 
 use std::io::IsTerminal;
 use std::sync::OnceLock;

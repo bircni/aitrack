@@ -6,9 +6,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::jsonl::{Carry, Filter, for_each_object};
+use super::lenient::{Lenient, parse_object};
 use super::log_values::{is_optional_token_count, log_cwd, log_day, log_model, token_count, tokens_or_zero};
 use crate::day::Day;
-use crate::js::{Lenient, is_truthy, parse_object};
 use crate::time::Clock;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,7 +91,7 @@ fn reported_usage(usage: Option<&Value>) -> Option<Reported> {
 /// What one `token_count` adds, and the running total after it.
 fn usage_since(info: &serde_json::Map<String, Value>, previous: Usage) -> Option<(Usage, Usage)> {
     let total_value = info.get("total_token_usage");
-    if !is_truthy(total_value) {
+    if total_value.is_none_or(Value::is_null) {
         return reported_usage(info.get("last_token_usage")).map(|last| (last.usage(), previous));
     }
     let current = reported_usage(total_value)?; // The next good total still includes this turn.
@@ -148,9 +148,6 @@ pub fn scan_codex_file(path: &Path, clock: &Clock, chunk_bytes: usize) -> io::Re
             return;
         }
         let info = payload.and_then(|p| p.info.as_ref());
-        if !is_truthy(info) {
-            return;
-        }
         let Some((usage, total)) = info.and_then(Value::as_object).and_then(|info| usage_since(info, previous)) else {
             return;
         };

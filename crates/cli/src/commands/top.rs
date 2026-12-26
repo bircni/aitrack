@@ -125,10 +125,7 @@ struct View {
     unpriced: Vec<String>,
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn render_top(core: &Core, args: &TopArgs, view: &View) {
     let window = args.window_description();
     let empty = view.items.is_empty().then(|| usage_empty_window_message(window.as_deref()));

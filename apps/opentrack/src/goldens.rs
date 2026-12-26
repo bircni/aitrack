@@ -1,4 +1,4 @@
-//! The tray pixels, settings and cache.json normalization against 4.x's sidecar, recorded before 4.x was removed.
+//! The tray pixels, settings and cache.json normalization as recorded from 4.x.
 
 use aitrack_core::time::Clock;
 use serde::Deserialize;
@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use crate::cache::load_cached_state;
 use crate::pace::Tone;
 use crate::settings::{normalize_settings, settings_json};
-use crate::tray_icon::{render_tray_icon, TrayAppearance, TrayBar};
+use crate::tray_icon::{TrayAppearance, TrayBar, render_tray_icon};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,15 +94,24 @@ fn normalizes_settings_byte_for_byte() {
     }
 }
 
+/// 10.0 as 10, the way the recordings and the tests' literals write it.
+pub fn whole_numbers(value: Value) -> Value {
+    match value {
+        #[expect(clippy::cast_possible_truncation, reason = "a whole number far inside i64")]
+        Value::Number(n) => n.as_f64().filter(|x| x.fract() == 0.0).map_or(Value::Number(n), |x| (x as i64).into()),
+        Value::Array(items) => items.into_iter().map(whole_numbers).collect(),
+        Value::Object(fields) => fields.into_iter().map(|(key, value)| (key, whole_numbers(value))).collect(),
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
+    }
+}
+
 /// Compared as parsed JSON: the normalized cache is only ever read back, never diffed as text.
 #[test]
-fn normalizes_a_hand_edited_cache_like_4x() {
+fn normalizes_a_hand_edited_cache_as_recorded() {
     let clock = Clock::in_zone("UTC").unwrap();
     for case in expected().cache {
         let input = case.input.unwrap_or(Value::Null);
-        let ours = aitrack_core::js::to_string(&load_cached_state(&clock, &input)).unwrap();
-        let ours: Value = serde_json::from_str(&ours).unwrap();
-        let theirs: Value = serde_json::from_str(&case.output).unwrap();
-        assert_eq!(ours, theirs, "{input}");
+        let ours = whole_numbers(serde_json::to_value(load_cached_state(&clock, &input)).unwrap());
+        assert_eq!(ours, whole_numbers(serde_json::from_str(&case.output).unwrap()), "{input}");
     }
 }

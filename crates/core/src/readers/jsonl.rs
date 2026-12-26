@@ -167,7 +167,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::js::parse_object;
+    use crate::readers::lenient::parse_object;
 
     fn collect(text: &str, filter: &Filter<'_, Value>, chunk: usize) -> Vec<Value> {
         let dir = tempfile::tempdir().unwrap();

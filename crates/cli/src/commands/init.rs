@@ -7,7 +7,6 @@ use aitrack_core::config::{
 };
 use aitrack_core::git::remote::{redact_url, same_remote};
 use aitrack_core::git::{clone_repo, is_cloned, replace_local_clone};
-use aitrack_core::js::trim;
 use aitrack_core::machine_id::{machine_id_validation_error, normalize_machine_id};
 use aitrack_core::store::machine_files::adopt_pending_data_files;
 use aitrack_core::store::migrate::{migrate_machine_data_files, migrate_pending_machine_data_file};
@@ -34,10 +33,10 @@ fn confirm(message: &str) -> Option<bool> {
 fn prompt_repo_url() -> Option<String> {
     Input::<String>::new()
         .with_prompt("Git remote URL (SSH or HTTPS), e.g. git@github.com:you/aitrack-data.git")
-        .validate_with(|v: &String| if trim(v).is_empty() { Err("URL is required") } else { Ok(()) })
+        .validate_with(|v: &String| if v.trim().is_empty() { Err("URL is required") } else { Ok(()) })
         .interact_text()
         .ok()
-        .map(|v| trim(&v).to_owned())
+        .map(|v| v.trim().to_owned())
 }
 
 fn prompt_machine_id(initial: &str) -> Option<String> {
@@ -65,7 +64,7 @@ fn unpushed_commit_count(core: &Core) -> u64 {
     core.git()
         .run(&["rev-list", "--count", "HEAD", "--not", "--remotes"])
         .ok()
-        .and_then(|n| trim(&n).parse().ok())
+        .and_then(|n| n.trim().parse().ok())
         .unwrap_or(0)
 }
 
@@ -80,7 +79,7 @@ fn reclone_message(unpushed: u64) -> String {
 
 pub fn run(core: &Core, args: &InitArgs) -> Outcome {
     let interactive = std::io::stdin().is_terminal();
-    let repo_flag = args.repo.as_deref().map(|r| trim(r).to_owned());
+    let repo_flag = args.repo.as_deref().map(|r| r.trim().to_owned());
     if repo_flag.as_deref() == Some("") {
         return Err(Failure::usage("--repo must not be empty."));
     }

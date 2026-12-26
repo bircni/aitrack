@@ -1,4 +1,4 @@
-//! `aitrack show`'s PNG heatmap, drawn with 4.x's layout; text uses the embedded `DejaVu` Sans, not Arial.
+//! `aitrack show`'s PNG heatmap, drawn with the embedded `DejaVu` Sans.
 
 use std::collections::HashSet;
 
@@ -36,10 +36,7 @@ const SECTION_H: f32 = SEC_PAD_TOP + HEADER_H + DIVIDER_H + MONTH_H + GRID_H + L
 const STAT_COLUMN_GAP: f32 = 8.0;
 const CANVAS_PAD: f32 = 24.0;
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn grid_width(weeks: usize) -> f32 {
     weeks.max(MIN_WEEKS) as f32 * STEP
 }
@@ -175,10 +172,7 @@ impl Canvas {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn draw_section(canvas: &mut Canvas, key: &str, days: &DayMap, weeks: &[Week], base_y: f32, dark: bool, today: Day) {
     let c: Palette = palette(dark);
     let visible: HashSet<Day> = weeks.iter().flatten().flatten().copied().collect();
@@ -258,10 +252,7 @@ pub fn render_to_png(data: &ProviderData, options: &RenderOptions) -> std::io::R
 pub fn render_to_png_at(data: &ProviderData, options: &RenderOptions, today: Day) -> std::io::Result<Vec<u8>> {
     let weeks = build_date_grid(options.year, today);
     let layout = resolve_provider_layout(data, options.all, options.year);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     let total_h = CANVAS_PAD * 2.0 + layout.keys.len() as f32 * SECTION_H;
     let total_w = LEFT + grid_width(weeks.len()) + 80.0;
     #[expect(
@@ -276,10 +267,7 @@ pub fn render_to_png_at(data: &ProviderData, options: &RenderOptions, today: Day
         bold: FontRef::try_from_slice(BOLD).map_err(std::io::Error::other)?,
     };
     canvas.fill_rect(0.0, 0.0, total_w, total_h, palette(options.dark).bg);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     for (index, key) in layout.keys.iter().enumerate() {
         if let Some(days) = layout.data.get(key) {
             draw_section(&mut canvas, key, days, &weeks, CANVAS_PAD + index as f32 * SECTION_H, options.dark, today);

@@ -11,7 +11,7 @@ use super::machine_files::MachineFileError;
 use crate::Core;
 use crate::error::{Error, Result};
 use crate::fs::{is_missing_path, write_file_atomic};
-use crate::js;
+use crate::json;
 use crate::time::iso_millis;
 
 /// Outside `data/`, which every version lists as machine files and stages as a whole.
@@ -79,7 +79,7 @@ pub fn write_shared_settings(
     encrypt: bool,
 ) -> Result<(), MachineFileError> {
     let file = SharedSettingsFile { schema_version: SCHEMA_VERSION, updated_at: iso_millis(updated_at), settings };
-    let json = js::stringify_pretty(&file);
+    let json = json::to_string_pretty(&file);
     let contents = if encrypt {
         encrypt_text(&json, encryption_passphrase(&core.env).ok_or(MachineFileError::MissingPassphrase)?)?
     } else {

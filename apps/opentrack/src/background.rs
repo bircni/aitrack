@@ -1,28 +1,28 @@
 //! The work behind the popup, on aitrack-core: refreshing, persisting, settings and the tray picture.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use aitrack_core::Core;
 use aitrack_core::data::types::MachineFile;
 use aitrack_core::env::Env;
 use aitrack_core::output::Level;
-use aitrack_core::quota::{fetch_quota, QuotaOptions, QuotaResult};
-use aitrack_core::sync::{sync_data, SyncOptions};
+use aitrack_core::quota::{QuotaOptions, QuotaResult, fetch_quota};
+use aitrack_core::sync::{SyncOptions, sync_data};
 use aitrack_core::time::Clock;
-use aitrack_core::Core;
 use serde::Serialize;
 
 use crate::alerts::Alert;
-use crate::cache::{cache_json, load_cached_state, CachedState};
+use crate::cache::{CachedState, cache_json, load_cached_state};
 use crate::logs::LogOutput;
 use crate::service::{Deps, QuotaService};
-use crate::settings::{normalize_settings, read_json_file, write_settings, Settings};
+use crate::settings::{Settings, normalize_settings, read_json_file, write_settings};
 use crate::settings_sync::reconcile;
 use crate::state::AppState;
-use crate::tray_icon::{render_tray_icon, summarize_tray, TrayAppearance, TrayChoice, TraySummary};
-use crate::usage::{is_usage_not_configured, load_usage_summary, UsageLoadOptions, UsageLoadResult, GIT_TIMEOUT};
+use crate::tray_icon::{TrayAppearance, TrayChoice, TraySummary, render_tray_icon, summarize_tray};
+use crate::usage::{GIT_TIMEOUT, UsageLoadOptions, UsageLoadResult, is_usage_not_configured, load_usage_summary};
 use aitrack_core::Locked;
 
 const TICK: Duration = Duration::from_secs(60);
@@ -61,10 +61,8 @@ pub struct LiveDeps {
 /// Moves the core to `clock`'s zone unless a load is using it, which the next call makes up for.
 fn follow_zone(core: &RwLock<Core>, clock: Clock) {
     let moved = core.read().unwrap_or_else(PoisonError::into_inner).clock.zone() != clock.zone();
-    if moved {
-        if let Ok(mut core) = core.try_write() {
-            core.clock = clock;
-        }
+    if moved && let Ok(mut core) = core.try_write() {
+        core.clock = clock;
     }
 }
 
@@ -142,10 +140,7 @@ impl Deps for LiveDeps {
         result
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     fn now(&self) -> f64 {
         SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
     }
@@ -248,10 +243,12 @@ impl Background {
         let _ = self.deps().sink.set(Box::new(sink));
         self.deps().send(Event::Settings(&self.service.settings()));
         let background = Arc::clone(self);
-        std::thread::spawn(move || loop {
-            let tick = Arc::clone(&background);
-            std::thread::spawn(move || tick.service.refresh(false));
-            std::thread::sleep(TICK);
+        std::thread::spawn(move || {
+            loop {
+                let tick = Arc::clone(&background);
+                std::thread::spawn(move || tick.service.refresh(false));
+                std::thread::sleep(TICK);
+            }
         });
     }
 
@@ -306,7 +303,7 @@ struct SmokeTest {
 /// The settings and state a packaged build starts with, for the installer smoke test.
 pub fn smoke_test_line(background: &Background) -> String {
     let answer = SmokeTest { settings: background.service.settings(), state: background.service.state() };
-    aitrack_core::js::stringify(&answer)
+    aitrack_core::json::to_string(&answer)
 }
 
 #[cfg(test)]

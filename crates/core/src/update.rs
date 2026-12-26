@@ -18,7 +18,7 @@ use crate::semver::Version;
 
 /// Prereleases never become "latest", so only stable builds are offered.
 pub const MANIFEST_URL: &str = "https://github.com/bircni/aitrack/releases/latest/download/latest.json";
-/// The release key 4.x's Tauri updater trusts; changing it would strand every installed app.
+/// The release key installed apps trust; changing it would strand every installed app.
 pub const PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJDMTk5RTc3QkFBMURBQzEKUldUQjJxRzZkNTRadkdJTDNlb0l2NDNBVTVkbzFBSDdnUzl6ZHp6eXJDQWw4SXJpMFR0VVU0TU4K";
 pub const APP_NAME: &str = "opentrack.app";
 pub const APPIMAGE_NAME: &str = "opentrack.AppImage";

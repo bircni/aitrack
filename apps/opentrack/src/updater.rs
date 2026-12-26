@@ -1,5 +1,5 @@
-//! Checks the latest GitHub release and installs it: the same manifest, key and installers 4.x's
-//! Tauri updater used, so either version can update to the next.
+//! Checks the latest GitHub release and installs it: with the manifest, key and
+//! installers every earlier version uses, so any of them can update to the next.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use aitrack_core::http::UreqClient;
 use aitrack_core::output::Level;
-use aitrack_core::update::{download_verified, is_newer, latest_release, updater_target, InstallTarget, Release};
+use aitrack_core::update::{InstallTarget, Release, download_verified, is_newer, latest_release, updater_target};
 
 use crate::app::{Bus, Msg};
 use crate::logs::LogOutput;

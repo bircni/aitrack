@@ -1,4 +1,4 @@
-//! The installers a release ships, named as Tauri's bundler named them: Homebrew, winget, 4.x's
+//! The installers a release ships, named as Tauri's bundler named them: Homebrew, winget, the
 //! updater and the smoke test all find them by these names.
 
 use aitrack_core::update;

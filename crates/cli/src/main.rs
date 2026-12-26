@@ -156,7 +156,7 @@ fn run(command: Command) -> (Option<&'static str>, Outcome) {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if matches!(args.get(1..), Some([flag]) if flag == "-V" || flag == "--version") {
-        println!("{}", env!("CARGO_PKG_VERSION")); // Bare, as 4.x printed it for scripts.
+        println!("{}", env!("CARGO_PKG_VERSION")); // Bare, for scripts.
         return ExitCode::SUCCESS;
     }
     let cli = match Cli::try_parse_from(&args) {

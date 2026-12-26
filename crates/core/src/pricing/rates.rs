@@ -35,10 +35,7 @@ pub struct TokenBuckets {
 }
 
 /// Raw input is inferred from the total when a stored row has no explicit split.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 #[must_use]
 pub fn token_buckets(counts: &TokenCounts) -> TokenBuckets {
     let cache_read = counts.cached_input_tokens.unwrap_or(0);

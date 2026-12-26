@@ -220,7 +220,7 @@ pub fn load_merged_provider_data(
     let config = core.try_load_config();
     let not_configured = config.is_none() || !is_cloned(core);
     let persisted = if not_configured { Vec::new() } else { load_persisted_machines(core) };
-    let current_file = format!("{}.json", crate::js::trim(machine_id));
+    let current_file = format!("{}.json", machine_id.trim());
     let sources = merge_persisted_with_local(&persisted, local, &current_file)
         .into_iter()
         .map(|machine| ZonedUsageSource {

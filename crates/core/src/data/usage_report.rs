@@ -18,7 +18,6 @@ use crate::data::usage_data::{ZonedUsageData, ZonedUsageSource, provider_data_fo
 use crate::data::usage_periods::{PeriodArgs, UsagePeriod, UsageWindow, all_time, locale_now_label};
 use crate::day::Day;
 use crate::display::format::fmt;
-use crate::js::locale_compare;
 use crate::pricing::model_pricing::ModelPricing;
 use crate::providers::{ordered_provider_keys, provider_label};
 use crate::time::{Clock, UNKNOWN_TIMEZONE, calendar_date_in_zone};
@@ -87,7 +86,6 @@ pub struct UsageReportTotals {
     pub unpriced_models: Option<Vec<String>>,
 }
 
-/// In the key order 4.x builds the object: the project scope, then the timezone note.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageReport {
@@ -268,10 +266,7 @@ fn project_scope(
     }
     let unattributed = aggregate_projects(data, &filter_of(window)).unattributed.map_or(0, |u| u.tokens);
     if unattributed > 0 {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
         let tokens = fmt(unattributed as f64);
         notes.push(format!(
             "{tokens} tokens in this window are not attributed to any project (synced before projects were recorded) and are not included."
@@ -377,10 +372,7 @@ fn rows_by_provider_and_model(report: &UsageReport) -> IndexMap<(String, String)
     report.providers.iter().flat_map(|p| p.rows.iter().map(|r| ((p.key.clone(), r.model.clone()), r))).collect()
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn compare_reports(current: &UsageReport, previous: &UsageReport) -> UsageComparison {
     let (current_rows, previous_rows) = (rows_by_provider_and_model(current), rows_by_provider_and_model(previous));
 
@@ -410,9 +402,7 @@ fn compare_reports(current: &UsageReport, previous: &UsageReport) -> UsageCompar
             .partial_cmp(&a.cost_usd.delta.abs())
             .unwrap_or(Ordering::Equal)
             .then(b.tokens.delta.abs().partial_cmp(&a.tokens.delta.abs()).unwrap_or(Ordering::Equal))
-            .then_with(|| {
-                locale_compare(&format!("{}\0{}", a.provider_key, a.model), &format!("{}\0{}", b.provider_key, b.model))
-            })
+            .then_with(|| format!("{}\0{}", a.provider_key, a.model).cmp(&format!("{}\0{}", b.provider_key, b.model)))
     });
     UsageComparison {
         previous_window_label: previous.window_label.clone(),

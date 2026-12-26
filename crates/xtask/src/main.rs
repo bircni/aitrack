@@ -18,7 +18,6 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use aitrack_core::hex;
-use aitrack_core::js::stringify_pretty;
 
 use crate::pricing::{
     Catalogs, Finding, Result, Tables, apply_catalog_rates, compare_table, fetch_catalogs, missing_models, summary,
@@ -58,8 +57,24 @@ fn cmd(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
 }
 
 /// JSON as the repo's files keep it: two-space indents, a final newline.
+/// Whole rates without a fraction, as every published pack writes them.
 fn pretty(value: &Value) -> String {
-    format!("{}\n", stringify_pretty(value))
+    fn shorten(value: &mut Value) {
+        match value {
+            #[expect(clippy::cast_possible_truncation, reason = "a whole number far inside i64")]
+            Value::Number(n) => {
+                if let Some(x) = n.as_f64().filter(|x| n.is_f64() && x.fract() == 0.0 && x.abs() < 1e15) {
+                    *value = json!(x as i64);
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(shorten),
+            Value::Object(fields) => fields.values_mut().for_each(shorten),
+            Value::Null | Value::Bool(_) | Value::String(_) => {}
+        }
+    }
+    let mut value = value.clone();
+    shorten(&mut value);
+    format!("{value:#}\n")
 }
 
 fn sha256(text: &str) -> String {
@@ -150,7 +165,7 @@ fn pricing_pack(write_tables: bool, write_snapshot: bool, offline: bool) -> Resu
 }
 
 fn saw(rates: (f64, f64)) -> String {
-    format!("{}/{}", aitrack_core::js::number_to_string(rates.0), aitrack_core::js::number_to_string(rates.1))
+    format!("{}/{}", rates.0, rates.1)
 }
 
 /// Prints each row; returns how many drift from the catalogs and how many they do not list.
@@ -332,5 +347,17 @@ fn main() -> ExitCode {
             eprintln!("{message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_a_pack_in_the_layout_already_published() {
+        let published = std::fs::read_to_string(snapshot_dir().join("litellm.json")).unwrap();
+        assert_eq!(pretty(&serde_json::from_str(&published).unwrap()), published);
+        assert_eq!(pretty(&json!([3.0, 0.25])), "[\n  3,\n  0.25\n]\n");
     }
 }

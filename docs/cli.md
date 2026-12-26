@@ -328,20 +328,13 @@ The repo can also hold `opentrack/settings.json`, which opentrack writes when it
 
 ---
 
-## Upgrading from 4.x
+## Upgrading to 7.0
 
-aitrack 5 is a native binary instead of a Node.js program; `npm install -g aitrack` and `npx aitrack`
-fetch the binary for your platform. An upgrade keeps your machine files, `config.json`, encrypted
-files and opentrack's settings. 4.x gets no further updates and new releases are not kept
-compatible with it, so upgrade every machine that syncs into the repo. Visible differences:
+Upgrade every machine that syncs into the repo. 7.0 reads the files of every earlier version, but
+aitrack 6 and older skip a file that 7.0 wrote, with a message to upgrade, and leave it as it is. A
+machine's file changes format the next time its usage changes.
 
-- The PNG heatmap uses an embedded DejaVu Sans font instead of the system's Arial, so labels are
-  slightly wider.
-- Error messages for an unknown command, option or value use clap's wording; the exit code (2) and
-  the `--json` error document stay the same.
-- `aitrack completion <shell>` prints different, equivalent completion scripts.
-- `doctor` no longer reports the Node.js version.
-- The first run after the upgrade re-reads the logs once, since the parse cache format changed.
-- Cursor is no longer tracked: `--providers cursor` is rejected and a `cursor` entry in settings or
-  caches is ignored.
-- `aitrack-lib` is discontinued; see the [library note](library.md).
+- `top days` and the heatmap now count a day as the sum of its models, as `usage` does.
+  Days that still held the cost of a model that has lost its rate show less than before.
+- In JSON output and files, whole amounts are written as `5.0` instead of `5`.
+- Names that differ only in case sort upper case first.

@@ -1,18 +1,15 @@
 //! How a window reads at a glance: whether it has reset, its colour, and when something happens.
 
 use aitrack_core::display::heatmap::stats::MONTHS;
-use aitrack_core::quota::pacing::{js_round, PaceProjection, PaceSeverity};
 use aitrack_core::quota::QuotaWindow;
-use aitrack_core::time::{from_js_millis, Clock};
+use aitrack_core::quota::pacing::{PaceProjection, PaceSeverity, round_half_up};
+use aitrack_core::time::{Clock, from_millis};
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
 /// `Date.parse`: epoch ms, or NaN for what V8 cannot read.
 pub fn parse_ms(clock: &Clock, text: &str) -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     clock.parse_timestamp(text).map_or(f64::NAN, |at| at.as_millisecond() as f64)
 }
 
@@ -35,7 +32,7 @@ pub enum Tone {
 pub fn meter_tone(window: &QuotaWindow, pace: &PaceProjection) -> Tone {
     match pace.severity {
         PaceSeverity::Level => {
-            let used = js_round(window.used_percent);
+            let used = round_half_up(window.used_percent);
             if used >= 90.0 {
                 Tone::Crit
             } else if used >= 80.0 {
@@ -52,9 +49,9 @@ pub fn meter_tone(window: &QuotaWindow, pace: &PaceProjection) -> Tone {
 
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/// "7:20 PM" today, "Sun 9:00 PM" within a week, "Oct 16" beyond, as Node's en-US formats them.
+/// "7:20 PM" today, "Sun 9:00 PM" within a week, "Oct 16" beyond.
 pub fn format_when(at: f64, now: f64, zone: &TimeZone) -> String {
-    let local = |ms: f64| from_js_millis(ms).unwrap_or_default().to_zoned_datetime(zone.clone());
+    let local = |ms: f64| from_millis(ms).unwrap_or_default().to_zoned_datetime(zone.clone());
     let (date, today) = (local(at), local(now));
     let days = (date.date() - today.date()).get_days();
     let hour = date.hour();
@@ -80,10 +77,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     fn says_when_in_the_local_calendar() {
         let zone = TimeZone::get("Europe/Berlin").unwrap();
         let ms = |text: &str| text.parse::<Timestamp>().unwrap().as_millisecond() as f64;

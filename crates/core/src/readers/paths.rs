@@ -8,10 +8,10 @@ use crate::fs::is_missing_path;
 /// Comma-separated roots from an env var or the config, trimmed, blanks dropped.
 #[must_use]
 pub fn split_configured_paths(value: Option<&str>) -> Vec<String> {
-    value.unwrap_or_default().split(',').map(|v| crate::js::trim(v).to_owned()).filter(|v| !v.is_empty()).collect()
+    value.unwrap_or_default().split(',').map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()).collect()
 }
 
-/// Every `.jsonl` file under `dir`, depth first, in the order Node lists entries. Symlinks are not followed.
+/// Every `.jsonl` file under `dir`, depth first, sorted by name. Symlinks are not followed.
 ///
 /// # Errors
 ///

@@ -28,10 +28,7 @@ pub struct ProviderSectionViewModel {
     pub bottom_stats: Vec<StatCell>,
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn tokens(n: u64) -> String {
     fmt(n as f64)
 }

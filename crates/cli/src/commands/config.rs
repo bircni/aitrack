@@ -7,7 +7,6 @@ use aitrack_core::config::{
 use aitrack_core::data::messages::{NO_CONFIG_MESSAGE, REPO_URL_UNSET_MESSAGE};
 use aitrack_core::data::usage_periods::parse_positive_integer;
 use aitrack_core::git::remote::{differing_origin, redact_url};
-use aitrack_core::js::{number_to_string, parse_number};
 use aitrack_core::machine_id::normalize_machine_id;
 use aitrack_core::store::encryption::{ENCRYPTION_PASSPHRASE_ENV, encryption_passphrase};
 use aitrack_core::store::migrate::migrate_machine_data_files;
@@ -74,11 +73,10 @@ fn config_value(config: Option<&Config>, key: &str) -> Option<Value> {
     }
 }
 
-/// `String(value)`.
 fn plain(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
-        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), number_to_string),
+        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), |n| n.to_string()),
         other @ (Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_)) => other.to_string(),
     }
 }
@@ -143,8 +141,8 @@ fn parse_monthly_budget(value: &str) -> Result<Option<f64>, Failure> {
     if value == "off" {
         return Ok(None);
     }
-    match parse_number(value) {
-        Some(n) if n.is_finite() && n > 0.0 => Ok(Some(n)),
+    match value.trim().parse::<f64>() {
+        Ok(n) if n.is_finite() && n > 0.0 => Ok(Some(n)),
         _ => Err(Failure::usage("budget.monthly must be a positive dollar amount, e.g. 200 or 149.99, or \"off\".")),
     }
 }

@@ -1,4 +1,4 @@
-//! Cost per model, per provider. Formulas keep 4.x's term order: sync commits on any change in the last bit.
+//! Cost per model, per provider. Keep the formulas' term order: sync commits on any change in the last bit.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -11,7 +11,6 @@ use crate::data::model_id::{
     CLAUDE_FAMILIES, canonical_model_id, canonicalize_claude_model_id, strip_claude_tier_suffix,
 };
 use crate::data::types::TokenCounts;
-use crate::js::locale_compare;
 
 /// Models priced by a guess from their family, which can be off, so they are reported.
 #[derive(Default, Debug)]
@@ -25,7 +24,7 @@ impl FallbackCollector {
     /// The recorded ids in `localeCompare` order, clearing them.
     pub fn drain(&self) -> Vec<String> {
         let mut ids: Vec<String> = std::mem::take(&mut *self.0.locked()).into_iter().collect();
-        ids.sort_by(|a, b| locale_compare(a, b));
+        ids.sort();
         ids
     }
 }
@@ -70,18 +69,12 @@ pub fn find_claude_pricing(
 }
 
 /// 1-hour writes cost twice the base input rate, even for models whose cache hits are not 0.1x.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn claude_cost(pricing: &ClaudePricing, tokens: &TokenBuckets, one_hour: u64) -> f64 {
     cost_from_rates(&pricing.into(), tokens) + (one_hour as f64 * pricing.input_per_million * 2.0) / 1_000_000.0
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 pub fn estimate_claude_cost_from_aggregate(
     pricing: &ModelPricing,
     model: &str,
@@ -140,10 +133,7 @@ pub fn find_codex_pricing(
 }
 
 /// Not `cost_from_rates`: its term order moves the last bit, and sync commits on any byte change.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 pub fn estimate_codex_cost(
     pricing: &ModelPricing,
     model: &str,

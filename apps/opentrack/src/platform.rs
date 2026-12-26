@@ -88,11 +88,7 @@ pub fn work_area(point: Option<(i32, i32)>) -> Option<(Rect, f32)> {
 /// screens out in points, so the target screen's scale applies; elsewhere winit converts back with
 /// the scale of the screen the window is on now, which can differ.
 pub const fn position_scale(target_scale: f32, window_scale: f32) -> f32 {
-    if cfg!(target_os = "macos") {
-        target_scale
-    } else {
-        window_scale
-    }
+    if cfg!(target_os = "macos") { target_scale } else { window_scale }
 }
 
 #[cfg(target_os = "linux")]

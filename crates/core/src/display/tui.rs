@@ -97,10 +97,7 @@ pub fn render_tui(data: &ProviderData, options: &TuiOptions) -> String {
     render_tui_at(data, options, Clock::system().today(), style::enabled())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn cells(row: &StatsRow) -> Vec<String> {
     let dash = || "—".to_owned();
     vec![

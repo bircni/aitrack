@@ -97,7 +97,7 @@ pub struct ModelStats {
     pub peak: Option<PeakDay>,
 }
 
-/// A tie goes to the model sorting first, compared as JS strings are.
+/// A tie goes to the model sorting first.
 fn bump(table: &mut IndexMap<String, u64>, model: &str, delta: u64, track: Option<ModelTop>) -> ModelTop {
     let next = table.get(model).copied().unwrap_or(0) + delta;
     table.insert(model.to_owned(), next);

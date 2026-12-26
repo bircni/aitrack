@@ -12,8 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::Core;
 use crate::http::{HttpClient, Request};
-use crate::js::{parse_number, trim};
-use crate::time::{Clock, from_js_millis, iso_millis};
+use crate::time::{Clock, from_millis, iso_millis};
 
 pub const SESSION_SECONDS: f64 = 5.0 * 60.0 * 60.0;
 pub const WEEK_SECONDS: f64 = 7.0 * 24.0 * 60.0 * 60.0;
@@ -100,14 +99,14 @@ pub type QuotaResult = Result<QuotaSnapshot, QuotaError>;
 /// Seconds from a `retry-after` header, which may be delta-seconds or an HTTP date.
 #[must_use]
 pub fn parse_retry_after(value: Option<&str>, now_ms: i64) -> Option<u64> {
-    let value = value.filter(|v| !trim(v).is_empty())?;
+    let value = value.filter(|v| !v.trim().is_empty())?;
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "the seconds are rounded up and clamped to zero or above first"
     )]
     let seconds = |s: f64| s.max(0.0).ceil() as u64;
-    if let Some(n) = parse_number(value).filter(|n| n.is_finite()) {
+    if let Some(n) = value.trim().parse::<f64>().ok().filter(|n| n.is_finite()) {
         return Some(seconds(n));
     }
     // V8 ignores the weekday of an HTTP date, so a wrong one must not reject it.
@@ -116,10 +115,7 @@ pub fn parse_retry_after(value: Option<&str>, now_ms: i64) -> Option<u64> {
         .map(|z| z.timestamp())
         .ok()
         .or_else(|| Clock::system().parse_timestamp(value))?;
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     Some(seconds((date.as_millisecond() - now_ms) as f64 / 1000.0))
 }
 
@@ -167,10 +163,7 @@ pub fn request_json(
 ///
 /// When the expiry has passed.
 pub fn assert_not_expired(expires_at_ms: Option<f64>, now_ms: i64, message: &str) -> Result<(), QuotaError> {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     match expires_at_ms {
         Some(at) if at <= now_ms as f64 => Err(QuotaError::new(QuotaErrorKind::Expired, message)),
         _ => Ok(()),
@@ -185,29 +178,29 @@ pub fn record(value: Option<&Value>) -> Option<&Map<String, Value>> {
 #[must_use]
 pub fn number_value(value: Option<&Value>) -> Option<f64> {
     match value? {
-        Value::String(text) if !trim(text).is_empty() => parse_number(text),
+        Value::String(text) => text.trim().parse().ok(),
         Value::Number(n) => n.as_f64(),
-        Value::Null | Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_) => None,
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
     }
     .filter(|n| n.is_finite())
 }
 
 /// A trimmed string, `None` when blank or not a string.
 pub fn string_value(value: Option<&Value>) -> Option<String> {
-    value.and_then(Value::as_str).map(trim).filter(|s| !s.is_empty()).map(str::to_owned)
+    value.and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
 /// An ISO instant from an ISO string (a missing zone means UTC) or epoch seconds or milliseconds.
 pub fn instant_value(value: Option<&Value>) -> Option<String> {
     if let Some(text) = string_value(value)
-        && parse_number(&text).is_none()
+        && text.parse::<f64>().is_err()
     {
         let zoned = if has_zone(&text) { text } else { format!("{text}Z") };
         return Clock::system().parse_timestamp(&zoned).map(iso_millis);
     }
     let raw = number_value(value)?;
     let ms = if raw.abs() < 10_000_000_000.0 { raw * 1000.0 } else { raw };
-    from_js_millis(ms).map(iso_millis)
+    from_millis(ms).map(iso_millis)
 }
 
 /// `/(?:Z|[+-]\d{2}:?\d{2})$/i`
@@ -226,7 +219,7 @@ fn has_zone(text: &str) -> bool {
 #[must_use]
 pub fn title_case(value: &str) -> String {
     value
-        .split(|c: char| crate::js::is_space(c) || c == '_')
+        .split(|c: char| c.is_whitespace() || c == '_')
         .filter(|w| !w.is_empty())
         .map(|w| {
             let mut chars = w.chars();

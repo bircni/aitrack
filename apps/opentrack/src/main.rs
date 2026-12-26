@@ -33,8 +33,8 @@ use std::path::PathBuf;
 use aitrack_core::output::Level;
 use eframe::egui;
 
-use crate::background::{smoke_test_line, Background};
-use crate::instance::{claim, data_dir, Request};
+use crate::background::{Background, smoke_test_line};
+use crate::instance::{Request, claim, data_dir};
 
 /// What the command line asks for.
 struct Args {

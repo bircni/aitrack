@@ -1,4 +1,4 @@
-//! Reading a machine file the way 4.x does: skip what cannot be trusted, drop only what can be lost.
+//! Reading a machine file: skip what cannot be trusted, drop only what can be lost.
 
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -10,7 +10,6 @@ use crate::data::types::{
     CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, MachineTag, ProviderDay, TokenCounts,
 };
 use crate::day::Day;
-use crate::js::is_inherited_key;
 use crate::time::UNKNOWN_TIMEZONE;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -81,7 +80,7 @@ const COUNT_FIELDS: [&str; 6] = [
     "cacheCreation1hInputTokens",
 ];
 
-/// 4.x accepts any finite number; aitrack only ever writes non-negative integers, so anything else is corrupt.
+/// aitrack only ever writes non-negative integers, so anything else is corrupt.
 fn token_count(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         let x = value.as_f64()?;
@@ -128,9 +127,6 @@ fn check_token_counts(value: &Value, path: &str) -> Result<TokenCounts, String> 
         cached_input_tokens: counts[3],
         cache_creation_input_tokens: counts[4],
         cache_creation_1h_input_tokens: counts[5],
-        unpriced_before_cost: cost_usd.is_some()
-            && has_unpriced_tokens.is_some()
-            && fields.keys().position(|k| k == "hasUnpricedTokens") < fields.keys().position(|k| k == "costUSD"),
         cost_usd,
         has_unpriced_tokens,
     })
@@ -144,9 +140,6 @@ pub fn is_token_counts(value: &Value) -> bool {
 fn check_counts_by_key(value: &Map<String, Value>, path: &str, what: &str) -> Result<CountsByKey, String> {
     let mut out = CountsByKey::with_capacity(value.len());
     for (key, counts) in value {
-        if is_inherited_key(key) {
-            return Err(format!("{path}.{what} has the reserved key {key}"));
-        }
         out.insert(key.clone(), check_token_counts(counts, &format!("{path}.{what}.{key}"))?);
     }
     Ok(out)
@@ -284,9 +277,6 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
         let mut provider_days = IndexMap::new();
         for (provider, data) in providers {
             let path = format!("days.{date}.{provider}");
-            if is_inherited_key(provider) {
-                return skip(format!("{path} has a reserved provider key"), Failure::Corrupt);
-            }
             let Some(fields) = data.as_object() else {
                 return skip(format!("{path} must be an object"), Failure::Corrupt);
             };

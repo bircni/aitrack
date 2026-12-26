@@ -186,9 +186,9 @@ mod tests {
     use super::{redact_url, redact_urls, same_remote};
 
     #[test]
-    fn matches_the_typescript_library_for_every_fixture_remote() {
+    fn matches_the_recording_for_every_fixture_remote() {
         let rows: Vec<(String, String, Vec<String>)> =
-            serde_json::from_str(include_str!("../../tests/fixtures/js/remotes.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/fixtures/parsing/remotes.json")).unwrap();
         let urls: Vec<&str> = rows.iter().map(|(url, ..)| url.as_str()).collect();
         for (url, redacted, same) in &rows {
             assert_eq!(&redact_url(url), redacted, "redact {url}");

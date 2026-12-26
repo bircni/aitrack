@@ -1,19 +1,20 @@
 //! The tabs, the Limits tab with each provider's limits, and the compact view.
 
-use aitrack_core::quota::pacing::{project_pace, PaceProjection, PaceSeverity};
+use aitrack_core::quota::pacing::{PaceProjection, PaceSeverity, project_pace};
 use aitrack_core::quota::{QuotaFormat, QuotaWindow};
 use eframe::egui::{
     self, Align, Color32, Frame as EguiFrame, Layout, Margin, Pos2, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
 };
 
 use super::format::{
-    fill_percent, format_cost, format_limit_value, format_number, format_reset, format_updated, is_primary_limit,
-    limit_label, limit_status, pace_label, problem_line, usage_availability, usage_note, Availability, ProblemAction,
+    Availability, ProblemAction, fill_percent, format_cost, format_limit_value, format_number, format_reset,
+    format_updated, is_primary_limit, limit_label, limit_status, pace_label, problem_line, usage_availability,
+    usage_note,
 };
 use super::theme::Palette;
 use super::widgets::{bar, empty, fixed, link, section, spin_angle, spread, strong, tabs, text};
-use super::{retry_banner, views, Action, Frame, Model, Tab, View};
-use crate::pace::{has_reset, meter_tone, Tone};
+use super::{Action, Frame, Model, Tab, View, retry_banner, views};
+use crate::pace::{Tone, has_reset, meter_tone};
 use crate::settings::Settings;
 use crate::state::ProviderState;
 

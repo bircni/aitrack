@@ -18,7 +18,6 @@ use crate::Locked;
 use crate::env::Env;
 use crate::fs::write_file_atomic;
 use crate::http::{HttpClient, Request};
-use crate::js::locale_compare;
 use crate::time::{Clock, iso_millis};
 
 const REFRESH_INTERVAL: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
@@ -170,7 +169,7 @@ impl PricingStore {
         let models_dev = parse_compact_catalog(&parse_body(body("models_dev.json")?, hash("modelsDev")).ok()?)?;
         let unverified = manifest.hashes.is_none();
         Some(Loaded {
-            pricing: ModelPricing::new(merge_supplement(local, &supplement, locale_compare), litellm, models_dev),
+            pricing: ModelPricing::new(merge_supplement(local, &supplement), litellm, models_dev),
             files: Some(files),
             unverified,
         })
@@ -287,7 +286,7 @@ impl PricingStore {
         let supplement = parse_supplement(&supplement_file.value).ok_or_else(invalid)?;
         let litellm = parse_compact_catalog(&litellm_file.value).ok_or_else(invalid)?;
         let models_dev = parse_compact_catalog(&models_dev_file.value).ok_or_else(invalid)?;
-        let next = ModelPricing::new(merge_supplement(&self.local, &supplement, locale_compare), litellm, models_dev);
+        let next = ModelPricing::new(merge_supplement(&self.local, &supplement), litellm, models_dev);
 
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let files = [&supplement_file, &litellm_file, &models_dev_file, &manifest_file];

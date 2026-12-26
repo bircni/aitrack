@@ -1,5 +1,3 @@
-use crate::js;
-
 const MAX_FILENAME_BYTES: usize = 255;
 const INVALID_FILENAME_CHARACTERS: &str = "<>:\"/\\|?*";
 const WINDOWS_RESERVED_NAMES: [&str; 4] = ["con", "prn", "aux", "nul"];
@@ -7,7 +5,7 @@ const WINDOWS_RESERVED_NAMES: [&str; 4] = ["con", "prn", "aux", "nul"];
 /// Why `value` cannot name a machine file, or `None` when it can.
 #[must_use]
 pub fn machine_id_validation_error(value: &str) -> Option<&'static str> {
-    let id = js::trim(value);
+    let id = value.trim();
     if id.is_empty() {
         return Some("Machine name is required");
     }
@@ -35,7 +33,7 @@ pub fn machine_id_validation_error(value: &str) -> Option<&'static str> {
 ///
 /// With the message to show when the id is empty or unsafe as a file name.
 pub fn normalize_machine_id(value: &str) -> Result<&str, &'static str> {
-    machine_id_validation_error(value).map_or_else(|| Ok(js::trim(value)), Err)
+    machine_id_validation_error(value).map_or_else(|| Ok(value.trim()), Err)
 }
 
 /// # Errors
@@ -60,9 +58,9 @@ mod tests {
     use super::{machine_data_filename, machine_id_validation_error};
 
     #[test]
-    fn matches_the_typescript_library_for_every_fixture_name() {
+    fn matches_the_recording_for_every_fixture_name() {
         let rows: Vec<(String, Option<String>)> =
-            serde_json::from_str(include_str!("../tests/fixtures/js/machine-ids.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/parsing/machine-ids.json")).unwrap();
         for (id, expected) in rows {
             assert_eq!(machine_id_validation_error(&id).map(str::to_owned), expected, "{id:?}");
         }

@@ -8,7 +8,7 @@ use crate::Core;
 use crate::data::local_data::merge_persisted_days;
 use crate::data::types::MachineFile;
 use crate::fs::{is_missing_path, write_file_atomic};
-use crate::js;
+use crate::json;
 use crate::machine_id::{machine_data_filename, machine_id_validation_error};
 
 #[derive(Debug, thiserror::Error)]
@@ -39,7 +39,7 @@ pub fn is_encryption_enabled(core: &Core) -> bool {
     core.try_load_config().is_some_and(|config| config.encrypt_data == Some(true))
 }
 
-/// `*.json` in the repo's `data/`, in the order Node lists them.
+/// `*.json` in the repo's `data/`, sorted by name.
 pub fn list_data_files(core: &Core) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(&core.paths.data) else { return Vec::new() };
     let mut files: Vec<PathBuf> = entries
@@ -67,7 +67,7 @@ pub fn read_data_file(core: &Core, path: &Path, options: ValidationOptions) -> O
 ///
 /// When encrypting fails for lack of randomness.
 pub fn serialize_machine_file(machine: &MachineFile, passphrase: Option<&str>) -> Result<String, MachineFileError> {
-    let json = js::stringify_pretty(machine);
+    let json = json::to_string_pretty(machine);
     Ok(match passphrase {
         Some(passphrase) => encrypt_text(&json, passphrase)?,
         None => json,
@@ -86,7 +86,7 @@ pub fn write_machine_file(
     encrypt: bool,
     options: ValidationOptions,
 ) -> Result<(), MachineFileError> {
-    let json = js::stringify_pretty(machine);
+    let json = json::to_string_pretty(machine);
     // Unparseable output fails validation below and is never written.
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
     let check = check_machine_file(&parsed, &path.to_string_lossy(), options);
@@ -160,7 +160,7 @@ pub fn list_pending_data_files(core: &Core) -> Vec<PathBuf> {
         let Some(machine_id) = name.strip_suffix(".json") else { continue };
         // Checked as read, before a join could resolve a `..\` prefix on Windows.
         let error = machine_id_validation_error(machine_id);
-        if error.is_some() || js::trim(machine_id) != machine_id {
+        if error.is_some() || machine_id.trim() != machine_id {
             let detail = error.map_or_else(String::new, |e| format!(" ({e})"));
             core.output.warn(&format!("Skipping staged data file with an invalid name: {name}{detail}"));
             continue;

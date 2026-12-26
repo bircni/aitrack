@@ -10,7 +10,7 @@ use super::dashboard::mark;
 use super::format::format_percent;
 use super::icons::Glyph;
 use super::theme::Palette;
-use super::widgets::{bar, empty, fixed, icon_button, section, segmented, strong, text, IconButton};
+use super::widgets::{IconButton, bar, empty, fixed, icon_button, section, segmented, strong, text};
 use super::{Frame, Model, Screen, View};
 
 /// The years offered, as many as fit beside each other.

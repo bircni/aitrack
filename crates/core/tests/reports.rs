@@ -1,5 +1,5 @@
-//! The loader, reports, comparisons, project breakdowns and rankings against 4.x
-//! over a data repo of machines in several zones, recorded before 4.x was removed.
+//! The loader, reports, comparisons, project breakdowns and rankings against
+//! recordings over a data repo of machines in several zones.
 #![expect(clippy::unwrap_used, reason = "fixture helpers: a broken fixture should fail the test outright")]
 
 use jiff::tz::TimeZoneDatabase;
@@ -29,7 +29,6 @@ use aitrack_core::data::wrapped::wrapped;
 use aitrack_core::day::Day;
 use aitrack_core::display::format::{fmt, fmt_usd, fmt_usd_cost, to_fixed};
 use aitrack_core::env::Env;
-use aitrack_core::js;
 use aitrack_core::output::VecOutput;
 use aitrack_core::pricing::ReaderPricing;
 use aitrack_core::pricing::model_pricing::ModelPricing;
@@ -45,24 +44,15 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+mod common;
+use common::same;
+
 fn expected() -> Value {
     serde_json::from_str(&std::fs::read_to_string(fixtures().join("usage/expected.json")).unwrap()).unwrap()
 }
 
 fn now() -> Timestamp {
     "2026-04-05T10:30:00Z".parse().unwrap()
-}
-
-/// Ours and the recorded value, both written in their own key order.
-fn same(ours: &impl serde::Serialize, theirs: &Value, what: &str) {
-    let (ours, theirs) = (js::to_string(ours).unwrap(), js::to_string(theirs).unwrap());
-    if ours != theirs
-        && let Ok(dir) = std::env::var("AITRACK_GOLDEN_DIFF_DIR")
-    {
-        std::fs::write(Path::new(&dir).join("ours.json"), &ours).unwrap();
-        std::fs::write(Path::new(&dir).join("theirs.json"), &theirs).unwrap();
-    }
-    assert_eq!(ours, theirs, "{what}");
 }
 
 fn counts_json(c: &TokenCounts) -> Value {
@@ -135,13 +125,13 @@ fn filter_from(value: &Value) -> DateFilter {
 
 fn result<T: serde::Serialize>(outcome: Result<T, String>) -> Value {
     match outcome {
-        Ok(value) => serde_json::from_str(&js::to_string(&value).unwrap()).unwrap(),
+        Ok(value) => json!(value),
         Err(error) => json!({ "error": error }),
     }
 }
 
 #[test]
-fn periods_formatting_and_small_rules_match_4x() {
+fn periods_formatting_and_small_rules_match_the_recording() {
     let expected = expected();
     let pure = &expected["pure"];
     let clock = Clock::fixed(now(), "Europe/Berlin").unwrap();
@@ -275,7 +265,7 @@ fn loaded_for(
 }
 
 #[test]
-fn loader_reports_comparisons_and_rankings_match_4x_in_every_zone() {
+fn loader_reports_comparisons_and_rankings_match_the_recording_in_every_zone() {
     let expected = expected();
     let pricing = PricingStore::bundled();
     for zone in ["Europe/Berlin", "Pacific/Kiritimati", "Pacific/Midway"] {

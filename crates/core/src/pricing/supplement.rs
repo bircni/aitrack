@@ -3,14 +3,14 @@
 pub use aitrack_pricing::supplement::*;
 use serde_json::Value;
 
-/// A published supplement, validated as 4.x validates it before trusting a single rate.
+/// A published supplement, validated before trusting a single rate.
 #[must_use]
 pub fn parse_supplement(value: &Value) -> Option<Supplement> {
     let supplement = aitrack_pricing::supplement::parse_supplement(value)?;
     supplement.codex.family_fallback.iter().all(|rule| compile_pattern(&rule.pattern).is_ok()).then_some(supplement)
 }
 
-/// JS `new RegExp(p, 'u')`, or `'iu'` after a `(?i)` prefix.
+/// Case-insensitive after a `(?i)` prefix.
 ///
 /// # Errors
 ///

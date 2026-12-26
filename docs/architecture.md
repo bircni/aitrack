@@ -44,10 +44,8 @@ local logs                                  other machines
 - **Machine files** carry a `schemaVersion`; `store/validate` reads every older one. Only the machine
   that owns a file moves it to the current version: older releases skip a newer file and refuse to
   overwrite it, so rewriting another machine's would stop its sync.
-- **Byte compatibility**: machines on other 5.x releases may sync into the same repo, so everything
-  written there or to the shared config goes through `aitrack_core::js`, which formats numbers,
-  sorts keys and pretty-prints JSON as JavaScript does, the form these files have had since 4.x.
-  The golden fixtures pin it.
+- **Compatibility**: every older machine file stays readable. The pricing pack, `latest.json` and the
+  updater key must not change, since installed apps of every version read them.
 
 ## Providers
 

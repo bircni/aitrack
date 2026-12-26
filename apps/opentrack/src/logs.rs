@@ -6,11 +6,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use aitrack_core::Locked;
 use aitrack_core::git::remote::redact_urls;
 use aitrack_core::output::{Level, Output};
-use aitrack_core::time::{iso_millis, Clock};
+use aitrack_core::time::{Clock, iso_millis};
 use aitrack_core::update::InstallTarget;
-use aitrack_core::Locked;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -62,10 +62,10 @@ impl LogFile {
         if self.written + bytes > MAX_LOG_BYTES {
             self.rotate();
         }
-        if let Some(file) = self.file.as_mut() {
-            if file.write_all(line.as_bytes()).is_ok() {
-                self.written += bytes;
-            }
+        if let Some(file) = self.file.as_mut()
+            && file.write_all(line.as_bytes()).is_ok()
+        {
+            self.written += bytes;
         }
     }
 }

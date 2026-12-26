@@ -3,14 +3,8 @@ use std::marker::PhantomData;
 
 use serde::Deserialize;
 use serde::de::{self, DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
-
-use super::number_to_string;
-
-/// A field read the way optional chaining reads it: an object of the expected shape, or nothing.
-///
-/// Logs are cast in 4.x rather than validated, so `entry.message?.usage` on a string `message` is
-/// just `undefined`. A strict type would reject the whole line instead.
+/// An object of the expected shape, or nothing: a strict type would reject a whole log line because one
+/// field changed its shape.
 #[derive(Debug)]
 pub struct Lenient<T>(pub Option<T>);
 
@@ -83,8 +77,7 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for Lenient<T> {
     }
 }
 
-/// Parses one JSON line into `T` when it holds an object, as `JSON.parse` plus an `isRecord` check would.
-/// Invalid UTF-8 is replaced with U+FFFD first, as Node's `Buffer.toString` does.
+/// Parses one JSON line into `T` when it holds an object. Invalid UTF-8 is replaced with U+FFFD first.
 #[must_use]
 pub fn parse_object<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
     match serde_json::from_slice::<Lenient<T>>(line) {
@@ -96,67 +89,10 @@ pub fn parse_object<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
     }
 }
 
-/// JavaScript truthiness of a JSON value.
-#[must_use]
-pub fn is_truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(_) | Value::Object(_)) => true,
-    }
-}
-
-/// `${value ?? ''}`: how a template literal writes a JSON value.
-#[must_use]
-pub fn template_string(value: Option<&Value>) -> String {
-    match value {
-        None | Some(Value::Null) => String::new(),
-        Some(value) => to_js_string(value),
-    }
-}
-
-fn to_js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_owned(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => number_to_string(n.as_f64().unwrap_or(0.0)),
-        Value::String(s) => s.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| if item.is_null() { String::new() } else { to_js_string(item) })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_owned(),
-    }
-}
-
-/// Keys every plain object inherits; as a record key they would resolve to the inherited member.
-pub const INHERITED_KEYS: [&str; 12] = [
-    "constructor",
-    "__defineGetter__",
-    "__defineSetter__",
-    "hasOwnProperty",
-    "__lookupGetter__",
-    "__lookupSetter__",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "toString",
-    "valueOf",
-    "__proto__",
-    "toLocaleString",
-];
-
-#[must_use]
-pub fn is_inherited_key(key: &str) -> bool {
-    INHERITED_KEYS.contains(&key)
-}
-
 #[cfg(test)]
 mod tests {
     use serde::Deserialize;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -188,15 +124,5 @@ mod tests {
         assert!(parse_object::<Outer>(br#"{"message":{"id":"a"}"#).is_none());
         let lossy: Outer = parse_object(b"{\"message\":{\"id\":\"\xff\"}}").unwrap();
         assert_eq!(lossy.message.get().and_then(|m| m.id.clone()), Some(json!("\u{fffd}")));
-    }
-
-    #[test]
-    fn writes_values_as_template_literals_do() {
-        assert_eq!(template_string(None), "");
-        assert_eq!(template_string(Some(&json!(null))), "");
-        assert_eq!(template_string(Some(&json!(12.0))), "12");
-        assert_eq!(template_string(Some(&json!([1, null, "a"]))), "1,,a");
-        assert_eq!(template_string(Some(&json!({"a": 1}))), "[object Object]");
-        assert!(!is_truthy(Some(&json!(0))) && is_truthy(Some(&json!([]))) && !is_truthy(Some(&json!(""))));
     }
 }

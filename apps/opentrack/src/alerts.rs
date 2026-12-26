@@ -1,5 +1,4 @@
-use aitrack_core::js::number_to_string;
-use aitrack_core::quota::pacing::{js_round, project_pace, PaceSeverity};
+use aitrack_core::quota::pacing::{PaceSeverity, project_pace, round_half_up};
 use aitrack_core::quota::{QuotaFormat, QuotaSnapshot};
 use aitrack_core::time::Clock;
 use indexmap::IndexMap;
@@ -65,7 +64,7 @@ pub fn due_alerts(
                     key,
                     resets_at: resets_at.clone(),
                     title: format!("{name} almost used up"),
-                    body: format!("{}% left until it resets.", number_to_string(0f64.max(js_round(left)))),
+                    body: format!("{}% left until it resets.", 0f64.max(round_half_up(left))),
                 });
             }
             continue;
@@ -79,7 +78,7 @@ pub fn due_alerts(
                     title: format!("{name} resets soon"),
                     body: format!(
                         "{}% is still left, and it resets around {}.",
-                        number_to_string(js_round(left)),
+                        round_half_up(left),
                         format_when(resets_ms, now, clock.zone())
                     ),
                 });
@@ -91,18 +90,18 @@ pub fn due_alerts(
         }
         let pace = project_pace(window, now);
         let key = format!("{scope}:willRunOut");
-        if let (PaceSeverity::RunningOut, Some(run_out_at)) = (pace.severity, pace.run_out_at) {
-            if !is_live(clock, fired.get(&key), now) {
-                alerts.push(Alert {
-                    key,
-                    resets_at: resets_at.clone(),
-                    title: format!("{name} on pace to run out"),
-                    body: format!(
-                        "At this rate it runs out around {}, before it resets.",
-                        format_when(run_out_at, now, clock.zone())
-                    ),
-                });
-            }
+        if let (PaceSeverity::RunningOut, Some(run_out_at)) = (pace.severity, pace.run_out_at)
+            && !is_live(clock, fired.get(&key), now)
+        {
+            alerts.push(Alert {
+                key,
+                resets_at: resets_at.clone(),
+                title: format!("{name} on pace to run out"),
+                body: format!(
+                    "At this rate it runs out around {}, before it resets.",
+                    format_when(run_out_at, now, clock.zone())
+                ),
+            });
         }
     }
     alerts
@@ -121,7 +120,7 @@ pub mod fixtures {
     pub const HOUR: f64 = 3_600_000.0;
 
     pub fn iso(ms: f64) -> String {
-        iso_millis(aitrack_core::time::from_js_millis(ms).unwrap())
+        iso_millis(aitrack_core::time::from_millis(ms).unwrap())
     }
 
     pub fn snapshot(windows: Vec<QuotaWindow>) -> QuotaSnapshot {

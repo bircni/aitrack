@@ -7,7 +7,7 @@ pub fn print_json_command(command: &str, payload: Value) {
     if let Value::Object(fields) = payload {
         object.extend(fields);
     }
-    println!("{}", aitrack_core::js::stringify_pretty(&Value::Object(object)));
+    println!("{}", aitrack_core::json::to_string_pretty(&Value::Object(object)));
 }
 
 pub fn print_json_error(command: &str, error: &str) {

@@ -7,15 +7,15 @@ use eframe::egui::{
 
 use super::dashboard::mark;
 use super::format::{
-    by_cost_then_tokens, combined_daily, day_cost_label, empty_usage_guidance, format_cost, format_day, format_percent,
-    format_tokens, format_updated, intensity_level, is_priced, period_projects, period_usage, spend_label,
-    spend_reading, sync_status, total_spend, usage_grid, usage_note, zone_clock, Availability, Period, ShareBasis,
-    Spend, UsageGrid, GRID_WEEKS, INIT_HINT,
+    Availability, GRID_WEEKS, INIT_HINT, Period, ShareBasis, Spend, UsageGrid, by_cost_then_tokens, combined_daily,
+    day_cost_label, empty_usage_guidance, format_cost, format_day, format_percent, format_tokens, format_updated,
+    intensity_level, is_priced, period_projects, period_usage, spend_label, spend_reading, sync_status, total_spend,
+    usage_grid, usage_note, zone_clock,
 };
-use super::icons::{paint_glyph, Glyph};
+use super::icons::{Glyph, paint_glyph};
 use super::theme::Palette;
 use super::widgets::{banner, bar, empty, fixed, link, section, segmented, spread, strong, tabs, text};
-use super::{retry_banner, Action, By, Frame, Model, Screen, View};
+use super::{Action, By, Frame, Model, Screen, View, retry_banner};
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
 
 /// The models or projects listed before the rest are asked for.
@@ -57,12 +57,12 @@ pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<
         let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period));
         heatmap(ui, &palette, &grid);
         stats(ui, &palette, &grid);
-        if let Some(recap) = state.wrapped.first() {
-            if link(ui, &palette, &format!("Your {} Wrapped", recap.year), true).clicked() {
-                view.screen = Screen::Wrapped;
-                view.wrapped_year = None;
-                view.scroll_to_top = true;
-            }
+        if let Some(recap) = state.wrapped.first()
+            && link(ui, &palette, &format!("Your {} Wrapped", recap.year), true).clicked()
+        {
+            view.screen = Screen::Wrapped;
+            view.wrapped_year = None;
+            view.scroll_to_top = true;
         }
     });
 }
@@ -293,11 +293,7 @@ fn more(ui: &mut Ui, view: &mut View, palette: &Palette, count: usize) {
 }
 
 const fn listed(view: &View) -> usize {
-    if view.show_all {
-        usize::MAX
-    } else {
-        SHORT_LIST
-    }
+    if view.show_all { usize::MAX } else { SHORT_LIST }
 }
 
 /// What an opened row holds, set apart from the rows around it.
@@ -488,10 +484,7 @@ fn strip(ui: &mut Ui, palette: &Palette, daily: &[DailyUsage], peak: f64) {
     for (index, day) in daily.iter().enumerate() {
         let level =
             if day.cost_usd > 0.0 { intensity_level(day.cost_usd, peak) } else { u8::from(day.has_unpriced_tokens) };
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
         let x = rect.left() + index as f32 * (cell + 2.0);
         let cell_rect = Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(cell, 8.0));
         ui.painter().rect_filled(cell_rect, CornerRadius::same(2), colors[usize::from(level)]);
@@ -501,11 +494,7 @@ fn strip(ui: &mut Ui, palette: &Palette, daily: &[DailyUsage], peak: f64) {
     }
     response.widget_info(|| {
         let busiest = daily.iter().fold(None::<&DailyUsage>, |best, day| {
-            if day.cost_usd > best.map_or(0.0, |b| b.cost_usd) {
-                Some(day)
-            } else {
-                best
-            }
+            if day.cost_usd > best.map_or(0.0, |b| b.cost_usd) { Some(day) } else { best }
         });
         let label = busiest.map_or_else(
             || "Estimated cost per day, last 30 days, nothing priced".to_owned(),

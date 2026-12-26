@@ -1,4 +1,4 @@
-//! What the popup says about the numbers, in en-US as the 4.x renderer wrote it for that locale.
+//! What the popup says about the numbers, in en-US.
 
 use std::collections::BTreeMap;
 
@@ -6,13 +6,13 @@ use aitrack_core::day::Day;
 use aitrack_core::display::format::{fmt, fmt_usd_cost, group_thousands};
 pub use aitrack_core::display::heatmap::intensity::intensity_level;
 use aitrack_core::display::heatmap::stats::MONTHS;
-use aitrack_core::quota::pacing::{js_round, project_pace, PaceProjection, PaceSeverity};
+use aitrack_core::quota::pacing::{PaceProjection, PaceSeverity, project_pace, round_half_up};
 use aitrack_core::quota::{QuotaError, QuotaErrorKind, QuotaFormat, QuotaWindow, WEEK_SECONDS};
-use aitrack_core::time::{from_js_millis, Clock};
+use aitrack_core::time::{Clock, from_millis};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::pace::{format_when, has_reset, meter_tone, parse_ms, Tone};
+use crate::pace::{Tone, format_when, has_reset, meter_tone, parse_ms};
 use crate::state::{
     AppState, DailyUsage, MachineUsage, ModelUsage, PeriodUsage, ProjectProviderEntry, ProjectUsageEntry,
     ProjectUsages, ProviderState, ProviderUsage,
@@ -66,7 +66,7 @@ pub fn format_day(date: &str) -> String {
     reason = "a rounded, non-negative amount; displayed numbers stay far below 2^64"
 )]
 pub fn format_number(value: f64) -> String {
-    let scaled = js_round(value.abs() * 1000.0);
+    let scaled = round_half_up(value.abs() * 1000.0);
     let (int, frac) = ((scaled / 1000.0).trunc() as u64, (scaled % 1000.0) as u64);
     let sign = if value < 0.0 && scaled > 0.0 { "-" } else { "" };
     let frac = if frac == 0 { String::new() } else { format!(".{frac:03}").trim_end_matches('0').to_owned() };
@@ -75,7 +75,7 @@ pub fn format_number(value: f64) -> String {
 
 /// `fraction` is 0–1.
 pub fn format_percent(fraction: f64) -> String {
-    format!("{}%", js_round(fraction * 100.0))
+    format!("{}%", round_half_up(fraction * 100.0))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,11 +141,7 @@ pub fn usage_availability(state: &AppState) -> Availability {
     if state.providers.iter().any(|p| p.usage.is_some()) {
         return Availability::Ready;
     }
-    if state.refreshing || state.usage_error.is_none() {
-        Availability::Loading
-    } else {
-        Availability::Failed
-    }
+    if state.refreshing || state.usage_error.is_none() { Availability::Loading } else { Availability::Failed }
 }
 
 pub const fn usage_note(availability: Availability) -> &'static str {
@@ -186,11 +182,7 @@ pub fn spend_label(spend: &Spend) -> String {
 
 pub fn spend_reading(spend: &Spend) -> String {
     let tokens = format!("{} tokens", format_tokens(spend.tokens));
-    if spend.has_cost {
-        format!("{} · {tokens}", spend_label(spend))
-    } else {
-        tokens
-    }
+    if spend.has_cost { format!("{} · {tokens}", spend_label(spend)) } else { tokens }
 }
 
 pub fn total_spend<'a>(usages: impl IntoIterator<Item = Option<&'a ProviderUsage>>, period: Period) -> Spend {
@@ -220,11 +212,7 @@ impl ShareBasis {
     }
 
     pub const fn measure(&self, spend: &Spend) -> f64 {
-        if self.by_cost {
-            spend.cost_usd
-        } else {
-            spend.tokens
-        }
+        if self.by_cost { spend.cost_usd } else { spend.tokens }
     }
 }
 
@@ -341,11 +329,7 @@ pub fn format_duration(ms: f64) -> String {
     if days > 0 {
         format!("{days}d {hours}h")
     } else if hours > 0 {
-        if rest > 0 {
-            format!("{hours}h {rest}m")
-        } else {
-            format!("{hours}h")
-        }
+        if rest > 0 { format!("{hours}h {rest}m") } else { format!("{hours}h") }
     } else {
         format!("{rest}m")
     }
@@ -434,11 +418,7 @@ pub fn limit_status(clock: &Clock, providers: &[ProviderState], now: f64) -> Opt
 
 pub fn fill_percent(window: &QuotaWindow, left: bool) -> f64 {
     let used = window.used_percent.clamp(0.0, 100.0);
-    if left {
-        100.0 - used
-    } else {
-        used
-    }
+    if left { 100.0 - used } else { used }
 }
 
 /// "13%" or "87% left"; "$12.50 / $50.00" for money windows.
@@ -517,11 +497,7 @@ pub fn refresh_outcome(state: &AppState) -> String {
     if !failed.is_empty() {
         problems.push(format!("{} limits unavailable", failed.join(", ")));
     }
-    if problems.is_empty() {
-        "Usage updated".into()
-    } else {
-        format!("Refresh finished, {}", problems.join(", "))
-    }
+    if problems.is_empty() { "Usage updated".into() } else { format!("Refresh finished, {}", problems.join(", ")) }
 }
 
 /// How current a machine's numbers are: this one reads its logs live, others are as of their last sync.
@@ -534,7 +510,7 @@ pub fn sync_status(clock: &Clock, machine: &MachineUsage, now: f64) -> (String, 
     if machine.current {
         return (format!("Live · synced {ago}"), false);
     }
-    let stale = from_js_millis(now)
+    let stale = from_millis(now)
         .is_some_and(|now| aitrack_core::data::stale_sync::is_stale_sync(clock, &machine.last_updated, now));
     (format!("Synced {ago}{}", if stale { " · stale" } else { "" }), stale)
 }
@@ -545,7 +521,7 @@ pub fn zone_clock(clock: &Clock, timezone: &str, now: f64) -> Option<String> {
         return None;
     }
     let zone = TimeZone::get(timezone).ok()?;
-    let local = from_js_millis(now)?.to_zoned_datetime(zone);
+    let local = from_millis(now)?.to_zoned_datetime(zone);
     let hour = local.hour();
     let twelve = if hour % 12 == 0 { 12 } else { hour % 12 };
     Some(format!("{twelve:02}:{:02}\u{202f}{}", local.minute(), if hour < 12 { "AM" } else { "PM" }))
@@ -566,10 +542,7 @@ mod tests {
     }
 
     fn ms(text: &str) -> f64 {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
         let value = text.parse::<Timestamp>().unwrap().as_millisecond() as f64;
         value
     }

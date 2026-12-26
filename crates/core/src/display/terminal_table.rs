@@ -1,4 +1,4 @@
-//! Box-drawn tables for the terminal, measured in UTF-16 units as 4.x pads.
+//! Box-drawn tables for the terminal, measured in UTF-16 units.
 
 use super::format::pad;
 use super::style::{self, BOLD, BOLD_CYAN, BOLD_WHITE, DIM, GRAY, Style};

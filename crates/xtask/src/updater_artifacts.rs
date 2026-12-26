@@ -1,7 +1,7 @@
 //! `cargo xtask updater-artifacts <packager-out> <bundle-dir>`: lays cargo-packager's output out the way
 //! Tauri's bundler did (`macos/`, `dmg/`, `nsis/`, `appimage/`, `deb/`, the `AppImage` named `_amd64`),
 //! archives the app as `.app.tar.gz`, and signs every file the updater downloads with
-//! `TAURI_SIGNING_PRIVATE_KEY`, so 4.x's updater and the release scripts read 5.0's releases unchanged.
+//! `TAURI_SIGNING_PRIVATE_KEY`, so every installed app's updater and the release scripts keep working.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};

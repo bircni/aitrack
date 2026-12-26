@@ -1,10 +1,10 @@
 //! The settings every machine can use, shared through the aitrack data repo: the newest change wins.
 
+use aitrack_core::Core;
 use aitrack_core::error::Error;
 use aitrack_core::git::{commit_and_push_shared_settings, is_cloned};
-use aitrack_core::store::shared_settings::{read_shared_settings, write_shared_settings, SharedSettings};
+use aitrack_core::store::shared_settings::{SharedSettings, read_shared_settings, write_shared_settings};
 use aitrack_core::time::iso_millis;
-use aitrack_core::Core;
 
 use crate::settings::Settings;
 use crate::usage::GIT_TIMEOUT;

@@ -1,13 +1,10 @@
-//! Numbers as 4.x prints them: `toFixed`, `toLocaleString('en-US')` and the K/M/B token scale.
+//! Numbers as people read them: fixed decimals, en-US thousands and the K/M/B token scale.
 
-use crate::js::number::shortest_digits;
-use crate::js::number_to_string;
-
-/// `x.toFixed(digits)`: rounded from the exact binary value, an exact tie going away from zero.
+/// Rounded from the exact binary value, an exact tie going away from zero.
 #[must_use]
 pub fn to_fixed(x: f64, digits: usize) -> String {
     if !x.is_finite() || x.abs() >= 1e21 {
-        return number_to_string(x);
+        return x.to_string();
     }
     let exact = format!("{:.1100}", x.abs());
     let (int, frac) = exact.split_once('.').unwrap_or((&exact, ""));
@@ -20,8 +17,8 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
     with_point(sign, &kept, digits)
 }
 
-/// `x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })`: ICU rounds
-/// the shortest decimal rather than the binary value, half away from zero, and groups thousands.
+/// Two decimals and grouped thousands. Rounds the shortest decimal rather than the binary value, half
+/// away from zero, so $1.005 reads $1.01.
 #[must_use]
 pub fn en_us_2dp(x: f64) -> String {
     if x == 0.0 {
@@ -43,6 +40,30 @@ pub fn en_us_2dp(x: f64) -> String {
     let int = int.trim_start_matches('0');
     let sign = if x < 0.0 { "-" } else { "" };
     format!("{sign}{}.{cents}", group_thousands(if int.is_empty() { "0" } else { int }))
+}
+
+/// The significant digits of `x` and the position of the decimal point relative to them.
+fn shortest_digits(x: f64) -> (String, i32) {
+    let mut buffer = ryu::Buffer::new();
+    let text = buffer.format_finite(x);
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((text, "0"));
+    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{int}{frac}");
+    let trimmed = all.trim_start_matches('0');
+    let leading_zeros = count(&all) - count(trimmed);
+    let point = count(int) + exponent_value(exponent) - leading_zeros;
+    (trimmed.trim_end_matches('0').to_owned(), point)
+}
+
+/// The length of one of ryu's at most 17-digit strings.
+fn count(digits: &str) -> i32 {
+    digits.bytes().fold(0, |n, _| n + 1)
+}
+
+/// ryu's exponent: an optional minus and decimal digits.
+fn exponent_value(text: &str) -> i32 {
+    let (sign, digits) = text.strip_prefix('-').map_or((1, text), |digits| (-1, digits));
+    sign * digits.bytes().fold(0, |n, b| n * 10 + i32::from(b.wrapping_sub(b'0')))
 }
 
 /// Adds one to a decimal digit string, growing it on a carry out of the top digit.
@@ -93,15 +114,12 @@ pub fn fmt(n: f64) -> String {
     } else if n >= 1e3 {
         format!("{}K", to_fixed(n / 1e3, 1))
     } else {
-        number_to_string(n)
+        n.to_string()
     }
 }
 
 /// A token count on the K/M/B scale.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)] // 4.x held counts as doubles.
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 #[must_use]
 pub fn fmt_count(n: u64) -> String {
     fmt(n as f64)
@@ -122,7 +140,7 @@ pub fn fmt_usd_cost(n: f64) -> String {
     if n > 0.0 && n < 0.01 { "<$0.01".to_owned() } else { format!("${}", en_us_2dp(n)) }
 }
 
-/// Pads to `width` UTF-16 units, as `String.length` counts.
+/// Pads to `width` UTF-16 units.
 #[must_use]
 pub fn pad(value: &str, width: usize, left: bool) -> String {
     let len = value.encode_utf16().count();

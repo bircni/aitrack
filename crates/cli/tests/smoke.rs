@@ -44,9 +44,9 @@ fn json_failures_print_one_document_and_usage_errors_exit_2() {
         assert!(document["error"].as_str().is_some_and(|e| !e.is_empty()), "{args:?}");
     }
     assert!(!home.path().join("-").exists());
-    let removed = aitrack(home.path()).args(["show", "--providers", "claude,cursor"]).output().unwrap();
-    assert_eq!(removed.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&removed.stderr).contains("Cursor support was removed."));
+    let unknown = aitrack(home.path()).args(["show", "--providers", "claude,cursor"]).output().unwrap();
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("Invalid provider: \"cursor\""));
 }
 
 #[test]

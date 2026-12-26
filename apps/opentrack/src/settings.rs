@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use aitrack_core::js;
-use aitrack_core::providers::{provider_label, PROVIDERS};
+use aitrack_core::json;
+use aitrack_core::providers::{PROVIDERS, provider_label};
 use aitrack_core::time::iso_millis;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -26,10 +26,7 @@ pub struct NotesMark {
     pub seen: bool,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "mirrors settings.json, whose independent on/off keys stay as 4.x wrote them"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "mirrors settings.json, whose on/off keys are independent")]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -39,7 +36,7 @@ pub struct Settings {
     pub reset_display: String,
     pub providers: Vec<ProviderSetting>,
     pub launch_at_login: bool,
-    /// Accelerator such as `CommandOrControl+Shift+O`, as 4.x saved it; empty for none.
+    /// Accelerator such as `CommandOrControl+Shift+O`; empty for none.
     pub global_shortcut: String,
     pub notifications: bool,
     /// Stays open on blur, shows in the taskbar and keeps where it was dragged.
@@ -55,7 +52,7 @@ pub struct Settings {
     pub tray_style: String,
     pub tray_colored: bool,
     /// Percent left at which a limit counts as almost used up. Written only when changed, like
-    /// `alert_unused`, so an untouched file stays as 4.x wrote it.
+    /// `alert_unused`, so an untouched file stays as it was.
     #[serde(default = "default_alert_threshold", skip_serializing_if = "is_default_alert_threshold")]
     pub alert_threshold: u32,
     /// Alert when a weekly limit is about to reset mostly unused.
@@ -218,11 +215,7 @@ impl Settings {
     pub fn normalized(self) -> Self {
         let d = Self::default();
         let fix = |value: String, allowed: &[&str], fallback: String| {
-            if allowed.contains(&value.as_str()) {
-                value
-            } else {
-                fallback
-            }
+            if allowed.contains(&value.as_str()) { value } else { fallback }
         };
         let providers = complete_providers(self.providers.iter().map(|p| (p.key.as_str(), p.enabled)));
         Self {
@@ -230,7 +223,7 @@ impl Settings {
             display: fix(self.display, DISPLAYS, d.display),
             reset_display: fix(self.reset_display, RESET_DISPLAYS, d.reset_display),
             providers,
-            global_shortcut: js::trim(&self.global_shortcut).to_owned(),
+            global_shortcut: self.global_shortcut.trim().to_owned(),
             tray_provider: fix(self.tray_provider, &tray_providers(), d.tray_provider),
             tray_window: fix(self.tray_window, TRAY_WINDOWS, d.tray_window),
             tray_style: fix(self.tray_style, TRAY_STYLES, d.tray_style),
@@ -308,7 +301,7 @@ pub fn normalize_settings(input: &Value) -> Settings {
         reset_display: pick(field("resetDisplay"), RESET_DISPLAYS, &d.reset_display),
         providers,
         launch_at_login: boolean(field("launchAtLogin"), d.launch_at_login),
-        global_shortcut: field("globalShortcut").and_then(Value::as_str).map_or_default(js::trim).to_owned(),
+        global_shortcut: field("globalShortcut").and_then(Value::as_str).map_or_default(str::trim).to_owned(),
         notifications: boolean(field("notifications"), d.notifications),
         keep_open: boolean(field("keepOpen"), legacy_keep_open),
         compact: boolean(field("compact"), d.compact),
@@ -331,9 +324,8 @@ pub fn read_json_file(path: &Path) -> Value {
     std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null)
 }
 
-/// `JSON.stringify(value, null, 2)` and a newline, as 4.x wrote it.
 pub fn settings_json(settings: &Settings) -> String {
-    format!("{}\n", js::stringify_pretty(settings))
+    format!("{}\n", json::to_string_pretty(settings))
 }
 
 pub fn write_settings(path: &Path, settings: &Settings) -> std::io::Result<()> {

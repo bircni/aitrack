@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::data::types::MachineFile;
 use crate::day::Day;
-use crate::js::{self, locale_compare};
+use crate::json;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct DuplicateMachineDays {
@@ -25,7 +25,7 @@ pub fn find_duplicate_machine_days(machines: &[MachineFile]) -> DuplicateMachine
     let mut by_day: IndexMap<Day, IndexMap<String, Vec<&str>>> = IndexMap::new();
     for machine in machines {
         for (date, providers) in &machine.days {
-            let payload = js::stringify(providers);
+            let payload = json::to_string(providers);
             by_day.entry(*date).or_default().entry(payload).or_default().push(&machine.hostname);
         }
     }
@@ -44,7 +44,7 @@ pub fn find_duplicate_machine_days(machines: &[MachineFile]) -> DuplicateMachine
             }
         }
     }
-    days.sort_by(|a, b| locale_compare(a, b));
-    hosts.sort_by(|a, b| locale_compare(a, b));
+    days.sort();
+    hosts.sort();
     DuplicateMachineDays { days, machines: hosts }
 }
