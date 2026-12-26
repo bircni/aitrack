@@ -5,7 +5,7 @@ use aitrack_core::config::resolve_machine_id;
 use aitrack_core::data::empty_state::usage_empty_message;
 use aitrack_core::data::stale_sync::is_stale_sync;
 use aitrack_core::data::usage_data::{load_reported_machines, machine_usage_totals};
-use aitrack_core::display::format::{fmt, fmt_usd_cost};
+use aitrack_core::display::format::{fmt_count, fmt_usd_cost};
 use aitrack_core::display::style;
 use aitrack_core::display::terminal_table::{Align, Column, render_terminal_table};
 use aitrack_core::providers::provider_label;
@@ -35,7 +35,6 @@ struct MachineSummary {
     last_day: Option<String>,
 }
 
-#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 pub fn run(core: &Core, json: bool) -> Outcome {
     let machines = load_reported_machines(core)?;
     if machines.is_empty() {
@@ -99,7 +98,7 @@ pub fn run(core: &Core, json: bool) -> Outcome {
                 m.hostname.clone(),
                 m.timezone.clone(),
                 m.days.to_string(),
-                fmt(m.total_tokens as f64),
+                fmt_count(m.total_tokens),
                 m.cost_usd.map_or_else(|| "—".to_owned(), fmt_usd_cost),
                 last,
                 m.providers.iter().map(|p| provider_label(p)).collect::<Vec<_>>().join(", "),

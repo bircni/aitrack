@@ -71,9 +71,9 @@ fn follow_zone(core: &RwLock<Core>, clock: Clock) {
 }
 
 impl LiveDeps {
-    fn log_outcome<E: std::fmt::Display>(&self, topic: &str, failed: Level, outcome: &Result<(), E>) {
+    fn log_outcome<T, E: std::fmt::Display>(&self, topic: &str, failed: Level, outcome: &Result<T, E>) {
         match outcome {
-            Ok(()) => self.log.status(Level::Info, topic, "ok"),
+            Ok(_) => self.log.status(Level::Info, topic, "ok"),
             Err(error) => self.log.status(failed, topic, &format!("failed: {error}")),
         }
     }
@@ -139,10 +139,7 @@ impl Deps for LiveDeps {
             let core = self.core();
             (options.pull && !is_usage_not_configured(&core), load_usage_summary(&core, &options))
         };
-        match &result.summary {
-            Ok(_) => self.log.status(Level::Info, "usage", "ok"),
-            Err(error) => self.log.status(Level::Error, "usage", &format!("failed: {error}")),
-        }
+        self.log_outcome("usage", Level::Error, &result.summary);
         match &result.warning {
             Some(warning) => self.log.status(Level::Warn, "pull", &format!("failed: {warning}")),
             None if pulled => self.log.status(Level::Info, "pull", "ok"),

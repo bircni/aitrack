@@ -21,7 +21,7 @@ use super::icons::{Glyph, paint_glyph};
 use super::limits::{mark, provider_limits};
 use super::theme::{Palette, bold};
 use super::views::{self, machine_status, strip};
-use super::widgets::{bar, fixed, link, paint_focus, segmented, strong, text};
+use super::widgets::{bar, fixed, link, paint_focus, rule, segmented, strong, text};
 use super::{Action, Frame, Model, View};
 use crate::state::{AppState, DailyUsage, MachineUsage};
 
@@ -88,7 +88,9 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
     let palette = frame.palette;
     let state = model.state;
     if !ready(ui, &palette, state) {
-        limits(ui, model, frame);
+        if !state.providers.is_empty() {
+            limits(ui, model, frame);
+        }
         return;
     }
     split(ui, Period::ALL.len(), |ui, index| tile(ui, &palette, state, Period::ALL[index]));
@@ -382,8 +384,7 @@ struct Line<'a> {
 }
 
 fn line(ui: &mut Ui, palette: &Palette, basis: &ShareBasis, line: &Line<'_>) -> bool {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, palette.rule));
+    rule(ui, palette);
     let width = bar_width(ui);
     let row = ui.horizontal(|ui| {
         ui.set_min_height(20.0);

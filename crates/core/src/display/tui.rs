@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use super::format::{fmt, fmt_usd_cost};
+use super::format::{fmt_count, fmt_usd_cost};
 use super::heatmap::layout::resolve_provider_layout;
 use super::heatmap::provider_stats::provider_stats;
 use super::heatmap::stats::format_month_label;
@@ -97,15 +97,14 @@ pub fn render_tui(data: &ProviderData, options: &TuiOptions) -> String {
     render_tui_at(data, options, Clock::system().today(), style::enabled())
 }
 
-#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn cells(row: &StatsRow) -> Vec<String> {
     let dash = || "—".to_owned();
     vec![
         row.provider.clone(),
         row.days.to_string(),
-        fmt(row.input_tokens as f64),
-        fmt(row.output_tokens as f64),
-        fmt(row.total_tokens as f64),
+        fmt_count(row.input_tokens),
+        fmt_count(row.output_tokens),
+        fmt_count(row.total_tokens),
         row.cost_usd.map_or_else(dash, fmt_usd_cost),
         match (row.current_streak, row.longest_streak) {
             (Some(current), Some(longest)) => format!("{current} / {longest}"),

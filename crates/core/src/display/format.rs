@@ -28,11 +28,10 @@ pub fn en_us_2dp(x: f64) -> String {
     if frac.as_bytes()[2] >= b'5' {
         increment(&mut kept);
     }
-    let kept = format!("{:0>3}", String::from_utf8_lossy(&kept));
+    let kept = String::from_utf8_lossy(&kept);
     let (int, cents) = kept.split_at(kept.len() - 2);
-    let int = int.trim_start_matches('0');
     let sign = if x < 0.0 { "-" } else { "" };
-    format!("{sign}{}.{cents}", group_thousands(if int.is_empty() { "0" } else { int }))
+    format!("{sign}{}.{cents}", group_thousands(int))
 }
 
 /// Adds one to a decimal digit string, growing it on a carry out of the top digit.

@@ -1,4 +1,4 @@
-//! What the popup says about the numbers, in en-US.
+//! What the popup and the window say about the numbers, in en-US.
 
 use std::collections::BTreeMap;
 

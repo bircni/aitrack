@@ -113,7 +113,7 @@ pub fn provider_spend_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, label: &str
 
 /// A machine in the machine breakdown, worked out once per state and period.
 pub struct Row {
-    /// Its index in the state's machines.
+    /// Its index in the machines [`rows`] was given.
     pub machine: usize,
     pub parts: Vec<(String, Spend)>,
     pub spend: Spend,
