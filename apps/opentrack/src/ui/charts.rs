@@ -2,7 +2,7 @@
 
 use eframe::egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
-use super::format::{UsageGrid, day_cost_label, format_cost, format_day};
+use super::format::{UsageGrid, YEAR_WEEKS, day_cost_label, format_cost, format_day};
 use super::theme::Palette;
 
 /// One column: its day, its parts from the baseline up, and what hovering says.
@@ -103,13 +103,13 @@ pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], 
 pub fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
     const LABELS: f32 = 26.0;
     const MONTHS: f32 = 14.0;
-    let gap = if grid.weeks > 26 { 2.0 } else { 3.0 };
+    const GAP: f32 = 2.0;
     #[expect(clippy::cast_precision_loss, reason = "a few dozen columns and rows")]
-    let at = |index: usize, cell: f32| index as f32 * (cell + gap);
-    let columns = grid.cells.last().map_or(1, |cell| cell.column + 1).max(grid.weeks);
+    let at = |index: usize, cell: f32| index as f32 * (cell + GAP);
+    let columns = grid.cells.last().map_or(1, |cell| cell.column + 1).max(YEAR_WEEKS);
     #[expect(clippy::cast_precision_loss, reason = "a few dozen columns")]
-    let cell = (ui.available_width() - LABELS - gap * (columns - 1) as f32) / columns as f32;
-    let size = Vec2::new(ui.available_width(), MONTHS + at(7, cell) - gap);
+    let cell = (ui.available_width() - LABELS - GAP * (columns - 1) as f32) / columns as f32;
+    let size = Vec2::new(ui.available_width(), MONTHS + at(7, cell) - GAP);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let origin = Pos2::new(rect.left() + LABELS, rect.top() + MONTHS);
     let ramp = palette.ramp("all");
@@ -130,18 +130,17 @@ pub fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
         let square = Rect::from_min_size(min, Vec2::splat(cell));
         let color = if day.level == 0 { palette.track } else { ramp[usize::from(day.level - 1)] };
         ui.painter().rect_filled(square, radius, color);
-        if pointer.is_some_and(|p| square.expand(gap / 2.0).contains(p)) {
+        if pointer.is_some_and(|p| square.expand(GAP / 2.0).contains(p)) {
             let tip = format!("{} · {}", format_day(&day.day.date), day_cost_label(&day.day));
             response.clone().on_hover_text_at_pointer(tip);
         }
     }
     response.widget_info(|| {
-        let weeks = grid.weeks;
         let peak = grid.peak.as_ref().map_or_else(
             || "nothing priced".to_owned(),
             |day| format!("peak {} on {}", format_cost(day.cost_usd), format_day(&day.date)),
         );
-        WidgetInfo::labeled(Role::Image, true, format!("Estimated cost per day, last {weeks} weeks, {peak}"))
+        WidgetInfo::labeled(Role::Image, true, format!("Estimated cost per day, last {YEAR_WEEKS} weeks, {peak}"))
     });
 }
 

@@ -12,6 +12,7 @@ use crate::background::TrayImage;
 use crate::logs::LogOutput;
 use crate::position::Rect;
 use crate::tray_icon::{TrayAppearance, render_tray_icon};
+use crate::ui::Action;
 use crate::ui::window::Page;
 
 fn listen(bus: &Bus) {
@@ -20,10 +21,10 @@ fn listen(bus: &Bus) {
         crate::platform::before_tray_menu();
         match event.id.0.as_str() {
             "open" => menu_bus.send(Msg::Show),
-            "dashboard" => menu_bus.send(Msg::Open(Page::Overview)),
-            "settings" => menu_bus.send(Msg::Open(Page::Settings)),
+            "dashboard" => menu_bus.send(Msg::Act(Action::OpenWindow(Page::Overview))),
+            "settings" => menu_bus.send(Msg::Act(Action::OpenWindow(Page::Settings))),
             "refresh" => menu_bus.send(Msg::Refresh),
-            "quit" => menu_bus.send(Msg::Quit),
+            "quit" => menu_bus.send(Msg::Act(Action::Quit)),
             _ => {}
         }
     })));

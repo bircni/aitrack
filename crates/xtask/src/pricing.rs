@@ -375,7 +375,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compacts_litellm_recorded() {
+    fn compacts_litellm_prices() {
         let root = json!({
             "sample_spec": { "input_cost_per_token": 1 },
             "bedrock/eu.claude": { "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6 },

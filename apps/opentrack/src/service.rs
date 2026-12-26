@@ -47,6 +47,8 @@ pub trait Deps: Send + Sync {
     fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String>;
     /// Names `machine` in the data repo, or clears its name.
     fn set_tag(&self, machine: &str, name: Option<&str>) -> Result<(), String>;
+    /// The monthly budget in aitrack's config.
+    fn budget(&self) -> Option<f64>;
     /// Writes the monthly budget to aitrack's config, or clears it.
     fn set_budget(&self, monthly: Option<f64>) -> Result<(), String>;
     fn save_settings(&self, settings: &Settings) -> Result<(), String>;
@@ -102,8 +104,8 @@ struct Inner {
     tagging: Option<String>,
     tag_error: Option<(String, String)>,
     budget_error: Option<String>,
-    /// Counts budget edits, so a load that began before one does not bring the old budget back.
-    budget_edits: u64,
+    /// Read again after each usage load.
+    budget: Option<f64>,
     limits: Arc<LimitHistory>,
     /// The history changed since it was last written.
     limits_changed: bool,
@@ -164,7 +166,7 @@ impl<D: Deps> QuotaService<D> {
             tagging: None,
             tag_error: None,
             budget_error: None,
-            budget_edits: 0,
+            budget: None,
             limits: Arc::new(limits),
             limits_changed: false,
             syncing: false,
@@ -273,7 +275,7 @@ impl<D: Deps> QuotaService<D> {
             providers,
             loaded: usage.and_then(|u| u.loaded.clone()),
             month: usage.and_then(|u| u.month),
-            budget: usage.and_then(|u| u.budget),
+            budget: inner.budget,
             budget_error: inner.budget_error.clone(),
             limits: Arc::clone(&inner.limits),
             usage_error: inner.usage_error.clone(),
@@ -322,14 +324,11 @@ impl<D: Deps> QuotaService<D> {
     }
 
     pub fn set_budget(&self, monthly: Option<f64>) {
-        let saved = self.deps.set_budget(monthly);
         {
-            let mut inner = self.lock();
+            let mut inner = self.lock(); // Held while it is written, so a load ending now cannot read the old one.
+            let saved = self.deps.set_budget(monthly);
             if saved.is_ok() {
-                inner.budget_edits += 1;
-                if let Some(usage) = &mut inner.cache.usage {
-                    usage.budget = monthly;
-                }
+                inner.budget = monthly;
             }
             inner.budget_error = saved.err();
         }
@@ -340,8 +339,8 @@ impl<D: Deps> QuotaService<D> {
     fn alert_budget(&self) {
         let alert = {
             let mut inner = self.lock();
-            let Inner { cache, settings, .. } = &mut *inner;
-            let known = cache.usage.as_ref().and_then(|usage| usage.month.zip(usage.budget));
+            let Inner { cache, settings, budget, .. } = &mut *inner;
+            let known = cache.usage.as_ref().and_then(|usage| usage.month.zip(*budget));
             let known = known.filter(|_| settings.notifications && settings.alert_budget);
             let alert = known.and_then(|(month, budget)| {
                 budget_alert(&self.deps.clock(), &month, budget, &cache.fired, self.deps.now())
@@ -539,13 +538,13 @@ impl<D: Deps> QuotaService<D> {
     /// One usage load; the caller has already marked it running.
     fn run_usage(&self, force: bool, providers: Vec<String>, local_machine: Option<MachineFile>) {
         let now = self.deps.now();
-        let (pull, budget_edits) = {
+        let key = providers_key(&providers);
+        let pull = {
             let mut inner = self.lock();
-            inner.usage_providers = Some(providers_key(&providers));
-            (inner.settings.pull_synced_data && (force || now >= inner.next_pull_at), inner.budget_edits)
+            inner.usage_providers = Some(key.clone());
+            inner.settings.pull_synced_data && (force || now >= inner.next_pull_at)
         };
         self.emit();
-        let key = providers_key(&providers);
         let result = self.deps.load_usage(UsageLoadOptions { providers, pull, local_machine });
         let completed_at = self.deps.now();
         let read = result.summary.is_ok();
@@ -556,11 +555,9 @@ impl<D: Deps> QuotaService<D> {
                     completed_at + if result.warning.is_some() { FAILURE_BACKOFF_MS } else { PULL_INTERVAL_MS };
                 inner.cache.pull_error = result.warning;
             }
+            inner.budget = self.deps.budget();
             match result.summary {
-                Ok(mut summary) => {
-                    if let Some(usage) = inner.cache.usage.as_ref().filter(|_| inner.budget_edits != budget_edits) {
-                        summary.budget = usage.budget;
-                    }
+                Ok(summary) => {
                     inner.cache.usage = Some(summary);
                     inner.usage_loaded_for = Some(key);
                     inner.usage_error = None;
@@ -672,6 +669,7 @@ mod tests {
         shared: Option<SharedFn>,
         saved: Mutex<Vec<Settings>>,
         shown: Mutex<Vec<Settings>>,
+        budget: Mutex<Option<f64>>,
     }
 
     impl Deps for Arc<Fake> {
@@ -723,8 +721,15 @@ mod tests {
             self.calls.lock().unwrap().push(format!("tag {machine} {name:?}"));
             if self.sync_fails.load(Ordering::SeqCst) { Err("offline".into()) } else { Ok(()) }
         }
-        fn set_budget(&self, _monthly: Option<f64>) -> Result<(), String> {
-            if self.sync_fails.load(Ordering::SeqCst) { Err("read-only".into()) } else { Ok(()) }
+        fn budget(&self) -> Option<f64> {
+            *self.budget.lock().unwrap()
+        }
+        fn set_budget(&self, monthly: Option<f64>) -> Result<(), String> {
+            if self.sync_fails.load(Ordering::SeqCst) {
+                return Err("read-only".into());
+            }
+            *self.budget.lock().unwrap() = monthly;
+            Ok(())
         }
         fn save_settings(&self, settings: &Settings) -> Result<(), String> {
             self.saved.lock().unwrap().push(settings.clone());
@@ -813,11 +818,12 @@ mod tests {
         let month = MonthUsage { spent: 90.0, day, ..MonthUsage::default() };
         for (alert_budget, want) in [(true, 2), (false, 0)] {
             let spent: UsageFn = Box::new(move |_| UsageLoadResult {
-                summary: Ok(UsageSummary { month: Some(month), budget: Some(100.0), ..summary() }),
+                summary: Ok(UsageSummary { month: Some(month), ..summary() }),
                 warning: None,
             });
             let settings = Settings { alert_budget, ..only(&["codex"]) };
-            let (fake, service) = harness_with(Fake { usage: Some(spent), ..Fake::default() }, settings, None);
+            let budget = Mutex::new(Some(100.0));
+            let (fake, service) = harness_with(Fake { usage: Some(spent), budget, ..Fake::default() }, settings, None);
             service.refresh(true);
             service.refresh(true);
             service.set_budget(Some(50.0));

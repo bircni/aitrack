@@ -90,7 +90,7 @@ pub fn ratcheted_provider_days(persisted: Option<&MachineDays>, fresh: &MachineD
 }
 
 /// Persisted days overlaid with fresh ones: the larger day wins, because tools prune their logs.
-/// Dates are sorted and providers ordered by `localeCompare`, so the file is stable.
+/// Dates are sorted and providers ordered by name, so the file is stable.
 #[must_use]
 pub fn merge_persisted_days(persisted: Option<&MachineDays>, fresh: &MachineDays) -> MachineDays {
     let mut dates: Vec<Day> =

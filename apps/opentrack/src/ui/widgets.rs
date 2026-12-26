@@ -141,7 +141,7 @@ pub fn paint_focus(ui: &Ui, palette: &Palette, response: &Response, rect: Rect, 
     }
 }
 
-/// The renderer's `.seg` control: one pressed option among a few. Measured first, so it takes only its
+/// One pressed option among a few. Measured first, so it takes only its
 /// own width in any layout direction.
 pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, options: &[(T, &str)]) -> bool {
     let font = FontId::new(11.5, FontFamily::Proportional);

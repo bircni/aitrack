@@ -21,11 +21,9 @@ impl FallbackCollector {
         self.0.locked().insert(model.to_owned());
     }
 
-    /// The recorded ids in `localeCompare` order, clearing them.
+    /// The recorded ids in order, clearing them.
     pub fn drain(&self) -> Vec<String> {
-        let mut ids: Vec<String> = std::mem::take(&mut *self.0.locked()).into_iter().collect();
-        ids.sort();
-        ids
+        std::mem::take(&mut *self.0.locked()).into_iter().collect()
     }
 }
 

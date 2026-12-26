@@ -14,9 +14,10 @@ mod widgets;
 pub mod window;
 mod wrapped;
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use aitrack_core::data::trend::Trend;
+use aitrack_core::data::wrapped::Wrapped;
 use aitrack_core::time::Clock;
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Mesh, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
 
@@ -26,9 +27,9 @@ use self::theme::Palette;
 use self::widgets::{IconButton, banner, closable_banner, icon_button, link, spin_angle, text};
 use self::window::Page;
 use crate::settings::Settings;
-use crate::state::AppState;
+use crate::state::{AppState, MachineUsage, ProjectUsages};
 use crate::system::SettingErrors;
-use crate::usage::{LoadedUsage, MonthUsage, UsageDetails};
+use crate::usage::{LoadedUsage, MonthUsage};
 use crate::whats_new;
 
 pub const WIDTH: f32 = 340.0;
@@ -143,10 +144,23 @@ pub struct Model<'a> {
     pub sync_note: Option<&'a str>,
 }
 
-/// A value built from one source, kept until the source or the rest of its key changes; the source is
-/// held so its address cannot be reused by a newer one.
+impl Model<'_> {
+    /// What runs, how a sync ended or how old the numbers are.
+    fn status(&self) -> String {
+        if self.state.syncing {
+            "Syncing…".to_owned()
+        } else if self.state.refreshing {
+            "Updating…".to_owned()
+        } else {
+            self.sync_note.map_or_else(|| freshness_line(self.clock, self.state, self.now), str::to_owned)
+        }
+    }
+}
+
+/// A value built from one source, kept until the source or the rest of its key changes. The source is
+/// held weakly: that frees what is in it, but its address cannot be reused by a newer one.
 pub struct Memo<K, V, S = AppState> {
-    slot: Option<(Arc<S>, K, Arc<V>)>,
+    slot: Option<(Weak<S>, K, Arc<V>)>,
 }
 
 impl<K, V, S> Default for Memo<K, V, S> {
@@ -158,18 +172,29 @@ impl<K, V, S> Default for Memo<K, V, S> {
 impl<K: PartialEq, V, S> Memo<K, V, S> {
     pub fn get(&mut self, source: &Arc<S>, key: K, build: impl FnOnce() -> V) -> Arc<V> {
         if let Some((held, held_key, value)) = &self.slot
-            && Arc::ptr_eq(held, source)
+            && std::ptr::eq(held.as_ptr(), Arc::as_ptr(source))
             && *held_key == key
         {
             return Arc::clone(value);
         }
         let value = Arc::new(build());
-        self.slot = Some((Arc::clone(source), key, Arc::clone(&value)));
+        self.slot = Some((Arc::downgrade(source), key, Arc::clone(&value)));
         value
     }
 }
 
-/// What the popup, or the window, remembers between frames.
+/// What the pages work out from a load, each when it is first looked at.
+#[derive(Default)]
+pub struct Built {
+    year: Memo<(), UsageGrid, LoadedUsage>,
+    projects: Memo<(), ProjectUsages, LoadedUsage>,
+    machines: Memo<(), Vec<MachineUsage>, LoadedUsage>,
+    machine_rows: Memo<Period, Vec<views::Row>>,
+    trend: Memo<i64, (Trend, MonthUsage), LoadedUsage>,
+    wrapped: Memo<(), Vec<Wrapped>, LoadedUsage>,
+}
+
+/// What the window remembers between frames.
 pub struct View {
     pub period: Period,
     /// The days the trends page looks back.
@@ -185,10 +210,7 @@ pub struct View {
     pub tag_edit: Option<(String, String)>,
     /// Every tag in use, whatever the pages are narrowed to.
     pub tags: Vec<String>,
-    year: Memo<(), UsageGrid>,
-    details: Memo<(), UsageDetails, LoadedUsage>,
-    machine_rows: Memo<Period, Vec<views::Row>>,
-    trend: Memo<i64, (Trend, MonthUsage), LoadedUsage>,
+    built: Built,
 }
 
 impl Default for View {
@@ -203,18 +225,8 @@ impl Default for View {
             scroll_to_top: false,
             tag_edit: None,
             tags: Vec::new(),
-            year: Memo::default(),
-            details: Memo::default(),
-            machine_rows: Memo::default(),
-            trend: Memo::default(),
+            built: Built::default(),
         }
-    }
-}
-
-impl View {
-    /// None until this run has read the usage.
-    fn details(&mut self, state: &AppState) -> Option<Arc<UsageDetails>> {
-        state.loaded.as_ref().map(|loaded| self.details.get(loaded, (), || loaded.details()))
     }
 }
 
@@ -229,7 +241,7 @@ impl Frame<'_> {
         self.actions.push(action);
     }
 
-    /// A settings change, saved right away like the renderer's `patch`.
+    /// A settings change, saved right away.
     fn patch(&mut self, settings: &Settings, change: impl FnOnce(&mut Settings)) {
         let mut next = settings.clone();
         change(&mut next);
@@ -240,13 +252,7 @@ impl Frame<'_> {
 }
 
 /// Draws the whole popup; returns the actions and the height that shows everything without scrolling.
-pub fn draw(
-    ui: &mut Ui,
-    view: &mut View,
-    model: &Model<'_>,
-    marks: &ProviderMarks,
-    palette: Palette,
-) -> (Vec<Action>, f32) {
+pub fn draw(ui: &mut Ui, model: &Model<'_>, marks: &ProviderMarks, palette: Palette) -> (Vec<Action>, f32) {
     let mut frame = Frame { palette, marks, actions: Vec::new() };
     handle_keys(ui, model, &mut frame);
     let full = ui.max_rect();
@@ -254,10 +260,7 @@ pub fn draw(
     let body_height = full.height() - FOOTER_HEIGHT;
     let mut content_height = 0.0;
     ui.allocate_ui_with_layout(Vec2::new(full.width(), body_height), Layout::top_down(Align::Min), |ui| {
-        let mut area = ScrollArea::vertical().max_height(body_height).auto_shrink([false, false]);
-        if std::mem::take(&mut view.scroll_to_top) {
-            area = area.vertical_scroll_offset(0.0);
-        }
+        let area = ScrollArea::vertical().max_height(body_height).auto_shrink([false, false]);
         let output = area.show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
             ui.set_width(full.width());
@@ -307,10 +310,9 @@ fn retry_banner(ui: &mut Ui, frame: &mut Frame<'_>, message: impl Into<String>, 
     });
 }
 
-/// Everything that needs the user's attention, above a page; whether they asked for the release notes.
-fn notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
+/// Everything that needs the user's attention, above a page.
+fn notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let state = model.state;
-    let before = frame.actions.len();
     app_notices(ui, model, frame);
     if let Some(error) = &state.pull_error {
         retry_banner(ui, frame, error, || Action::Refresh);
@@ -321,7 +323,6 @@ fn notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
     if let Some(error) = &state.usage_error {
         retry_banner(ui, frame, format!("Could not read usage: {error}"), || Action::Refresh);
     }
-    frame.actions[before..].contains(&Action::OpenWindow(Page::Notes))
 }
 
 /// What the app itself has to say: a failed save, an update, a new version.
@@ -363,19 +364,12 @@ fn footer_bar(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect)
     if model.settings.keep_open && drag.drag_started() {
         frame.act(Action::StartDrag);
     }
-    let status = if state.syncing {
-        "Syncing…".to_owned()
-    } else if state.refreshing {
-        "Updating…".to_owned()
-    } else {
-        model.sync_note.map_or_else(|| freshness_line(model.clock, state, model.now), str::to_owned)
-    };
     let busy = state.syncing || state.refreshing;
     let spin = if state.refreshing { spin_angle(ui) } else { 0.0 };
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     inner.add_space(16.0);
     inner.spacing_mut().item_spacing.x = 4.0;
-    inner.label(text(status, 11.5, palette.ink3));
+    inner.label(text(model.status(), 11.5, palette.ink3));
     inner.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.add_space(10.0);
         if icon_button(ui, &palette, IconButton::new(Glyph::Sliders, "Settings")).clicked() {

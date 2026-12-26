@@ -32,6 +32,13 @@ pub struct TokenCounts {
     pub has_unpriced_tokens: Option<bool>,
 }
 
+impl TokenCounts {
+    #[must_use]
+    pub const fn tokens(&self) -> u64 {
+        self.input_tokens + self.output_tokens
+    }
+}
+
 /// Counts keyed by model, `owner/repo` or working directory, in the order they were first seen.
 pub type CountsByKey = IndexMap<String, TokenCounts>;
 

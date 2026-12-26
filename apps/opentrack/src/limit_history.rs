@@ -65,9 +65,6 @@ impl Track {
 
     fn record(&mut self, reading: &QuotaWindow, resets_at: Option<f64>, now: f64) {
         self.label.clone_from(&reading.label);
-        if self.open.is_some_and(|open| open.resets_at <= now) {
-            self.finish(now);
-        }
         // An unused window has nothing to keep, and its reset can move with the clock until it is used.
         let Some(resets_at) = resets_at.filter(|at| *at > now && reading.used_percent > 0.0) else { return };
         // A reset given a few seconds apart is the same one; a much later one was brought forward.
@@ -107,14 +104,14 @@ impl LimitHistory {
     pub fn record(&mut self, clock: &Clock, snapshot: &QuotaSnapshot, now: f64) {
         self.format = FORMAT;
         let tracks = self.providers.entry(snapshot.provider.clone()).or_default();
+        for track in tracks.values_mut().filter(|track| track.open.is_some_and(|open| open.resets_at <= now)) {
+            track.finish(now); // Also of a limit the provider no longer reports.
+        }
         for window in snapshot.windows.iter().filter(|w| w.format == QuotaFormat::Percent && w.period_seconds > 0.0) {
             let resets_at = window.resets_at.as_deref().map(|at| parse_ms(clock, at));
             tracks.entry(window.id.clone()).or_default().record(window, resets_at, now);
         }
         for track in tracks.values_mut() {
-            if track.open.is_some_and(|open| open.resets_at <= now) {
-                track.finish(now); // A limit the provider no longer reports.
-            }
             track.finished.retain(|window| window.resets_at > now - KEEP_MS);
         }
         tracks.retain(|_, track| track.open.is_some() || !track.finished.is_empty());

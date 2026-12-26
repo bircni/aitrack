@@ -9,15 +9,14 @@ use crate::config::resolve_machine_id;
 use crate::data::aggregate::{project_cost_share, sum_day_map};
 use crate::data::day_map::{add_counts_by_key, add_token_counts, flag_unpriced, get_or_create_day, merge_all_day_maps};
 use crate::data::local_data::{build_machine_data, machine_has_data, merge_persisted_days, rebucket_persisted_days};
-use crate::data::types::{
-    CURRENT_SCHEMA_VERSION, DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts,
-};
+use crate::data::types::{DayEntry, MachineDays, MachineFile, ProviderData, ProviderDay, TokenCounts};
 use crate::day::Day;
 use crate::machine_id::machine_data_filename;
 use crate::pricing::cost::{PriceMode, resolve_model_cost};
 use crate::pricing::model_pricing::ModelPricing;
 use crate::providers::{provider, sort_provider_keys};
 use crate::store::machine_files::{list_data_files, read_data_file};
+use crate::store::machine_tag::can_be_tagged;
 use crate::store::validate::ValidationOptions;
 
 /// One synced provider-day onto a merged day. Stored model costs are kept and missing ones priced; the
@@ -233,7 +232,7 @@ pub fn load_merged_provider_data(
         .map(|machine| ZonedUsageSource {
             current: machine.hostname == machine_id,
             taggable: !machine.last_updated.is_empty()
-                && (machine.schema_version >= CURRENT_SCHEMA_VERSION || machine.hostname == machine_id),
+                && can_be_tagged(machine.schema_version, machine.hostname == machine_id),
             tag: machine.machine_tag.and_then(|tag| tag.name),
             days: filter_days_by_providers(&machine.days, providers),
             hostname: machine.hostname,

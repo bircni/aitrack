@@ -1,4 +1,4 @@
-//! The popup: placing and hiding the popup, routing background events to the UI, and carrying out
+//! The app: placing and hiding the popup, routing background events to the UI, and carrying out
 //! what the UI asks for.
 
 use std::path::PathBuf;
@@ -16,6 +16,7 @@ use crate::instance::{Listener, Request};
 use crate::panel::{PanelState, ToggleAction};
 use crate::platform;
 use crate::position::{Rect, window_bounds};
+use crate::service::QuotaService;
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::system::{SettingErrors, System, notify, open_provider_page, open_release_notes};
@@ -24,7 +25,7 @@ use crate::ui::format::refresh_outcome;
 use crate::ui::icons::ProviderMarks;
 use crate::ui::theme::{Palette, install_fonts};
 use crate::ui::window::Page;
-use crate::ui::{Action, INITIAL_HEIGHT, Shown, UpdateCheck, UpdateStatus, View, WIDTH, draw};
+use crate::ui::{Action, INITIAL_HEIGHT, Shown, UpdateCheck, UpdateStatus, WIDTH, draw};
 use crate::updater::Updater;
 use crate::window::Window;
 
@@ -35,12 +36,9 @@ pub enum Msg {
     Toggle(Option<Rect>),
     /// Brings the popup forward.
     Show,
-    Open(Page),
-    CloseWindow,
-    /// What the window was asked for; it has no other way to reach the app.
+    /// Asked for outside the popup: in the window, the tray menu or by a second launch.
     Act(Action),
     Refresh,
-    Quit,
     State(Arc<AppState>),
     Settings(Box<Settings>),
     /// A numbered save's normalized settings, or why it failed.
@@ -86,13 +84,11 @@ pub struct App {
     /// The newest save sent, so an older one's outcome is ignored.
     save_seq: u64,
     shown: Shown,
-    view: View,
     marks: Arc<ProviderMarks>,
     window: Window,
     panel: PanelState,
     /// Whether the popup is meant to be on screen.
     visible: bool,
-    /// Shown, waiting for a frame laid out at its content; `true` places it at the tray first.
     /// eframe shows the window after its first frame; the app starts in the tray.
     started: bool,
     /// Content height in points, as last laid out.
@@ -123,7 +119,11 @@ impl App {
         let bus = Bus { tx, ctx: ctx.clone() };
         let show_bus = bus.clone();
         crate::instance::listen(listener, request, move |request| {
-            show_bus.send(Msg::Open(if request == Request::Settings { Page::Settings } else { Page::Overview }));
+            show_bus.send(Msg::Act(Action::OpenWindow(if request == Request::Settings {
+                Page::Settings
+            } else {
+                Page::Overview
+            })));
         });
         let tray = Tray::new(&bus, background.log());
         let system = System::new(&bus, background.log());
@@ -159,7 +159,6 @@ impl App {
             bus,
             saves: save_count,
             save_seq: 0,
-            view: View::default(),
             marks,
             panel: PanelState::default(),
             visible: false,
@@ -305,11 +304,8 @@ impl App {
                     ToggleAction::Ignore => {}
                 },
                 Msg::Show => self.show(ctx),
-                Msg::Open(page) => self.window.open(ctx, page),
-                Msg::CloseWindow => self.window.close(ctx),
                 Msg::Act(action) => self.act(ctx, window, action),
                 Msg::Refresh => self.background.refresh_in_background(true),
-                Msg::Quit => self.quit(),
                 Msg::State(state) => self.on_state(state),
                 // Edits a failed save left pending are newer than what another machine shared.
                 Msg::Settings(settings) if self.shown.settings_error.is_none() => {
@@ -359,10 +355,14 @@ impl App {
             }
             Action::Sync => {
                 self.user_run = Some(Run::Sync);
-                self.background.sync_in_background();
+                self.background.in_background(QuotaService::sync);
             }
-            Action::SetTag(machine, name) => self.background.tag_in_background(machine, name),
-            Action::SetBudget(monthly) => self.background.set_budget_in_background(monthly),
+            Action::SetTag(machine, name) => {
+                self.background.in_background(move |service| service.set_tag(&machine, name.as_deref()));
+            }
+            Action::SetBudget(monthly) => {
+                self.background.in_background(move |service| service.set_budget(monthly));
+            }
             Action::Save(settings) => {
                 self.save_seq += 1;
                 let _ = self.saves.send((self.save_seq, (*settings).clone()));
@@ -453,15 +453,13 @@ impl eframe::App for App {
         }
         let palette = Palette::for_dark(ctx.theme() == egui::Theme::Dark);
         let clock = Clock::system(); // Each frame, so a changed system zone shows without a restart.
-        let (actions, height) = draw(ui, &mut self.view, &self.shown.model(&clock), &self.marks, palette);
+        let (actions, height) = draw(ui, &self.shown.model(&clock), &self.marks, palette);
         for action in actions {
             self.act(&ctx, frame, action);
         }
         let resized = (height - self.content_height).abs() > 0.5;
         if resized {
             self.content_height = height.ceil();
-        }
-        if resized {
             self.place(&ctx, self.panel.floating);
             platform::refresh_shadow(frame);
         }

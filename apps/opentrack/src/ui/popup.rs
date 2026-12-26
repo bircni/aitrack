@@ -3,8 +3,8 @@
 use eframe::egui::{self, Align, Layout, Ui, Vec2};
 
 use super::format::{
-    Availability, Period, ShareBasis, Spend, by_urgency, empty_usage_guidance, format_cost, format_tokens, is_priced,
-    spend_label, total_spend, usage_availability, usage_note,
+    Availability, Period, ShareBasis, Spend, by_urgency, cost_or_tokens, empty_usage_guidance, spend_figure,
+    total_spend, usage_availability, usage_note,
 };
 use super::limits::{compact, mark, provider_limits};
 use super::pages::{daily_chart, model_rows, share_of};
@@ -61,10 +61,8 @@ fn spend(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
             let spend = total_spend(state.providers.iter().map(|p| p.usage.as_ref()), period);
             column.spacing_mut().item_spacing.y = 2.0;
             column.label(text(period.label(), 11.0, palette.ink2));
-            let figure = if is_priced(&spend) { format_cost(spend.cost_usd) } else { "—".into() };
+            let (figure, tokens) = spend_figure(&spend);
             column.add(egui::Label::new(strong(figure, 15.0, palette.ink)).truncate());
-            let partial = if spend.has_cost && spend.has_unpriced_tokens { "partial · " } else { "" };
-            let tokens = format!("{partial}{} tokens", format_tokens(spend.tokens));
             column.add(egui::Label::new(text(tokens, 11.0, palette.ink2)).truncate());
         }
     });
@@ -87,9 +85,7 @@ fn model_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, name: &str, basis: &Shar
         ui.spacing_mut().item_spacing.x = 7.0;
         mark(ui, frame, key, 12.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let figure =
-                if is_priced(spend) { spend_label(spend) } else { format!("{} tokens", format_tokens(spend.tokens)) };
-            fixed(ui, 76.0, Align::Max, strong(figure, 12.0, palette.ink));
+            fixed(ui, 76.0, Align::Max, strong(cost_or_tokens(spend), 12.0, palette.ink));
             ui.allocate_ui(Vec2::new(48.0, 5.0), |ui| {
                 bar(ui, &palette, 5.0, [(share_of(basis, spend), palette.ramp(key)[2])], None)
             });

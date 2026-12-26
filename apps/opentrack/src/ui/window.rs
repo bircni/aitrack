@@ -8,13 +8,12 @@ use eframe::egui::{
     UiBuilder, Vec2, WidgetInfo,
 };
 
-use super::format::freshness_line;
 use super::icons::{Glyph, ProviderMarks, paint_glyph, square};
 use super::theme::{Palette, bold};
 use super::widgets::{IconButton, icon_button, paint_focus, segmented, spin_angle, strong, text};
-use super::{Action, Frame, Memo, Model, Shown, View, notes, notices, pages, settings_screen, wrapped};
-use crate::state::AppState;
-use crate::usage::Scope;
+use super::{Action, Built, Frame, Memo, Model, Shown, View, notes, notices, pages, settings_screen, wrapped};
+use crate::state::{AppState, UsageSummary};
+use crate::usage::{LoadedUsage, Scope};
 
 const SIDEBAR: f32 = 188.0;
 const MARGIN: f32 = 28.0;
@@ -71,18 +70,26 @@ pub struct Pane {
     page: Page,
     shown: Shown,
     scope: Scope,
-    scoped: Memo<Scope, AppState>,
+    /// The usage of the machines in the scope, and the state it goes into.
+    scoped: (Memo<Scope, UsageSummary, LoadedUsage>, Memo<Scope, AppState>),
     marks: Arc<ProviderMarks>,
 }
 
 impl Pane {
     pub fn new(shown: Shown, marks: Arc<ProviderMarks>) -> Self {
-        Self { view: View::default(), page: Page::default(), shown, scope: Scope::All, scoped: Memo::default(), marks }
+        let view = View::default();
+        Self { view, page: Page::default(), shown, scope: Scope::All, scoped: Default::default(), marks }
     }
 
     pub const fn go(&mut self, page: Page) {
         self.page = page;
         self.view.scroll_to_top = true;
+    }
+
+    /// Frees what was worked out for the pages, for a window that is closed.
+    pub fn forget(&mut self) {
+        self.view.built = Built::default();
+        self.scoped = Default::default();
     }
 
     /// Whether anything changed.
@@ -111,9 +118,12 @@ impl Pane {
         }
         self.view.tags =
             scopes.iter().filter_map(|s| if let Scope::Tag(tag) = s { Some(tag.clone()) } else { None }).collect();
-        if self.scope != Scope::All {
-            let whole = Arc::clone(&shown.state);
-            shown.state = self.scoped.get(&whole, self.scope.clone(), || whole.scoped(&self.scope));
+        if self.scope != Scope::All
+            && let Some(loaded) = &self.shown.state.loaded
+        {
+            let (part, state) = &mut self.scoped;
+            let part = part.get(loaded, self.scope.clone(), || loaded.scoped(&self.scope).summary());
+            shown.state = state.get(&self.shown.state, self.scope.clone(), || self.shown.state.narrowed(&part));
         }
         let model = shown.model(clock);
         let full = ui.max_rect();
@@ -212,9 +222,7 @@ impl Pane {
         if about_usage && !scopes.is_empty() {
             scope_strip(ui, &palette, scopes, &mut self.scope);
         }
-        if notices(ui, model, frame) {
-            self.page = Page::Notes;
-        }
+        notices(ui, model, frame);
         let view = &mut self.view;
         match self.page {
             Page::Overview => pages::overview(ui, view, model, frame),
@@ -227,11 +235,7 @@ impl Pane {
                 pages::limit_history(ui, model, frame);
             }
             Page::Wrapped => wrapped::show(ui, view, model, frame),
-            Page::Settings => {
-                if settings_screen::show(ui, view, model, frame) {
-                    self.go(Page::Notes);
-                }
-            }
+            Page::Settings => settings_screen::show(ui, view, model, frame),
             Page::Notes => notes::show(ui, frame),
         }
     }
@@ -292,13 +296,7 @@ fn status(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.add_space(8.0);
-                let line = if state.syncing {
-                    "Syncing…".to_owned()
-                } else if state.refreshing {
-                    "Updating…".to_owned()
-                } else {
-                    model.sync_note.map_or_else(|| freshness_line(model.clock, state, model.now), str::to_owned)
-                };
+                let line = model.status();
                 ui.add(egui::Label::new(text(&line, 11.0, palette.ink3)).truncate()).on_hover_text(line);
             });
         });

@@ -7,7 +7,7 @@ use aitrack_core::time::{Clock, from_millis};
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
-/// `Date.parse`: epoch ms, or NaN for what V8 cannot read.
+/// Epoch ms, or NaN for what is not a time.
 pub fn parse_ms(clock: &Clock, text: &str) -> f64 {
     #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     clock.parse_timestamp(text).map_or(f64::NAN, |at| at.as_millisecond() as f64)

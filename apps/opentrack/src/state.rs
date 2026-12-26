@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::limit_history::LimitHistory;
-use crate::usage::{LoadedUsage, MonthUsage, Scope};
+use crate::usage::{LoadedUsage, MonthUsage};
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
 const fn is_false(value: &bool) -> bool {
@@ -113,9 +113,6 @@ pub struct UsageSummary {
     pub loaded: Option<Arc<LoadedUsage>>,
     #[serde(skip)]
     pub month: Option<MonthUsage>,
-    /// aitrack's `budget.monthlyUSD`.
-    #[serde(skip)]
-    pub budget: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -183,17 +180,15 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// This state with every usage number built from the machines in `scope` alone.
-    pub fn scoped(&self, scope: &Scope) -> Self {
+    /// This state with the usage of `summary`, which a part of the machines made.
+    pub fn narrowed(&self, summary: &UsageSummary) -> Self {
         let mut state = self.clone();
-        let Some(loaded) = &self.loaded else { return state };
-        let mut summary = loaded.scoped(scope).summary();
         for provider in &mut state.providers {
             if let Some(usage) = &mut provider.usage {
-                *usage = summary.providers.shift_remove(&provider.key).unwrap_or_default();
+                *usage = summary.providers.get(&provider.key).cloned().unwrap_or_default();
             }
         }
-        state.loaded = summary.loaded;
+        state.loaded.clone_from(&summary.loaded);
         state
     }
 }

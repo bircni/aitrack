@@ -1,13 +1,14 @@
 //! What the pages about usage share: streaks, a machine's row, and the inside of an opened row.
 
 use aitrack_core::data::budget::{BudgetLevel, budget_status};
+use aitrack_core::display::wrapped::days_label;
 use eframe::egui::{
     self, Align, CornerRadius, Frame as EguiFrame, Layout, Margin, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo,
 };
 
 use super::format::{
-    Period, Spend, UsageGrid, by_cost_then_tokens, combined_daily, day_cost_label, format_cost, format_day,
-    format_percent, intensity_level, period_usage, spend_reading, sync_status, total_spend, zone_clock,
+    Period, Spend, UsageGrid, YEAR_WEEKS, by_cost_then_tokens, combined_daily, day_cost_label, format_cost, format_day,
+    format_percent, intensity_level, partial_note, period_usage, spend_reading, sync_status, total_spend, zone_clock,
 };
 use super::limits::mark;
 use super::theme::Palette;
@@ -18,23 +19,27 @@ use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsage
 
 /// The figures `aitrack show` prints under its heatmap, for the weeks shown here.
 pub fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
-    let days = |count: usize| if count == 1 { "1 day".to_owned() } else { format!("{count} days") };
-    let current = format!("{}{}", days(grid.current_streak), if grid.streak_capped { " or more" } else { "" });
+    let current = format!("{}{}", days_label(grid.current_streak), if grid.streak_capped { " or more" } else { "" });
     let peak = grid.peak.as_ref();
     let figures = [
         ("Current streak", current, String::new()),
-        ("Longest streak", days(grid.longest_streak), format!("in {} weeks", grid.weeks)),
+        ("Longest streak", days_label(grid.longest_streak), format!("in {YEAR_WEEKS} weeks")),
         (
             "Peak day",
             peak.map_or_else(|| "—".into(), |day| format_day(&day.date)),
             peak.map_or_else(String::new, |day| format_cost(day.cost_usd)),
         ),
     ];
-    ui.columns(3, |columns| {
+    figure_columns(ui, palette, 13.0, &figures);
+}
+
+/// Figures beside each other: a label, the value in `size`, and a note unless it is empty.
+pub fn figure_columns(ui: &mut Ui, palette: &Palette, size: f32, figures: &[(&str, String, String)]) {
+    ui.columns(figures.len(), |columns| {
         for (column, (label, value, note)) in columns.iter_mut().zip(figures) {
             column.spacing_mut().item_spacing.y = 3.0;
-            column.label(text(label, 11.0, palette.ink2));
-            column.label(strong(value, 13.0, palette.ink));
+            column.label(text(*label, 11.0, palette.ink2));
+            column.label(strong(value, size, palette.ink));
             if !note.is_empty() {
                 column.label(text(note, 11.0, palette.ink2));
             }
@@ -51,7 +56,7 @@ pub fn budget(ui: &mut Ui, palette: &Palette, state: &AppState) {
         BudgetLevel::Warn => (palette.warn, palette.warn_text),
         BudgetLevel::Over => (palette.crit, palette.crit_text),
     };
-    let partial = if month.partial { "partial · " } else { "" };
+    let partial = partial_note(month.partial);
     let reading = if status.level == BudgetLevel::Over {
         format!("{partial}{} over", format_cost(status.over_usd))
     } else {
@@ -84,16 +89,12 @@ pub fn span(period: Period) -> String {
 }
 
 /// What an opened row holds, set apart from the rows around it.
-pub fn inset(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
-    EguiFrame::new()
-        .fill(palette.card)
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 6.0;
-            add(ui);
-        });
+pub fn inset(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    EguiFrame::new().inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 6.0;
+        add(ui);
+    });
 }
 
 /// A provider's name and spend, one line of an opened row.
@@ -111,8 +112,6 @@ pub fn provider_spend_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, label: &str
 
 /// A machine in the machine breakdown, worked out once per state and period.
 pub struct Row {
-    pub id: String,
-    pub name: String,
     /// Its index in the state's machines.
     pub machine: usize,
     pub parts: Vec<(String, Spend)>,
@@ -121,7 +120,7 @@ pub struct Row {
     pub models: Vec<ModelUsage>,
 }
 
-fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, machine: usize, period: Period) -> Row {
+fn row(state: &AppState, usages: &ProviderUsages, machine: usize, period: Period) -> Row {
     let keys: Vec<&str> = state.providers.iter().map(|p| p.key.as_str()).collect();
     let spends: Vec<_> =
         keys.iter().filter_map(|key| usages.get(*key).map(|usage| (*key, period_usage(usage, period)))).collect();
@@ -135,8 +134,6 @@ fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, mach
     models.sort_by(by_spend);
     models.truncate(3);
     Row {
-        id,
-        name,
         machine,
         spend: total_spend(keys.iter().map(|k| usages.get(*k)), period),
         daily: combined_daily(keys.iter().map(|k| usages.get(*k)), 30),
@@ -146,11 +143,7 @@ fn row(state: &AppState, id: String, name: String, usages: &ProviderUsages, mach
 }
 
 pub fn rows(state: &AppState, machines: &[MachineUsage], period: Period) -> Vec<Row> {
-    let mut rows: Vec<Row> = machines
-        .iter()
-        .enumerate()
-        .map(|(i, m)| row(state, format!("machine:{}", m.name), m.name.clone(), &m.providers, i, period))
-        .collect();
+    let mut rows: Vec<Row> = machines.iter().enumerate().map(|(i, m)| row(state, &m.providers, i, period)).collect();
     rows.sort_by(|a, b| by_cost_then_tokens(&a.spend, &b.spend));
     rows
 }
