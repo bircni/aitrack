@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "aitrack-cli"
-version = "6.1.1"
+version = "7.0.0"
 dependencies = [
  "aitrack-core",
  "assert_cmd",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "aitrack-core"
-version = "6.1.1"
+version = "7.0.0"
 dependencies = [
  "ab_glyph",
  "aes-gcm",
@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "aitrack-pricing"
-version = "6.1.1"
+version = "7.0.0"
 dependencies = [
  "indexmap",
  "jiff",
@@ -3213,7 +3213,7 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "opentrack"
-version = "6.1.1"
+version = "7.0.0"
 dependencies = [
  "aitrack-core",
  "auto-launch",
@@ -5628,7 +5628,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "6.1.1"
+version = "7.0.0"
 dependencies = [
  "aitrack-core",
  "base64",

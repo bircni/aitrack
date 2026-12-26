@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v7.0.0] - 2026-12-26
+
+
+### ⚠ Breaking Changes
+
+- **data:** Aitrack 6 and older skip files that 7.0 wrote, so upgrade every machine that syncs
+into the repo. Files from every older version are still read.
+- JSON output and files write whole amounts as 5.0 instead of 5, and names that differ
+only in case sort upper case first.
+
+
+### Bug Fixes
+
+- **data:** Make every report agree on a day's cost
+- **data:** Let project costs follow the cost of their day
+- **opentrack:** Keep budgets, tags and trends right in edge cases
+- **opentrack:** Let Escape drop a half-typed shortcut and say once that no provider is on
+- **opentrack:** Give the windows the app's icon
+- **opentrack:** Make the way from the popup to the dashboard a button that stays in sight
+
+### Build
+
+- Bump rust-toolchain from 1.100.1 to 1.101.0
+- **opentrack:** Fix the Linux build on edition 2024
+
+### Documentation
+
+- Describe 7.0
+
+### Features
+
+- **opentrack,cli:** Recap a calendar year with aitrack wrapped and in the app
+- **opentrack:** Add a dashboard window
+- **opentrack:** Redesign the popup
+- **opentrack:** Tag machines and filter by tag
+- **opentrack:** Show trends and a month forecast
+- **opentrack:** Show and edit the monthly budget
+- **opentrack:** Keep a history of limits
+- **opentrack:** Split projects by model, chart trends by model and tell Wrapped as a story
+
+### Refactoring
+
+- **opentrack:** Build usage views on demand
+- Share the cost, budget and notes paths that 7.0 had twice
+- Drop the hand-written number formatter and leftover duplicates
+
 ## [v6.1.1] - 2026-12-21
 
 
