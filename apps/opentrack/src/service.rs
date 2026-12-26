@@ -251,9 +251,7 @@ impl<D: Deps> QuotaService<D> {
         AppState {
             refreshing: inner.usage_running || providers.iter().any(|p| p.refreshing),
             providers,
-            machines: usage.and_then(|u| u.machines.clone()),
-            projects: usage.and_then(|u| u.projects.clone()),
-            wrapped: usage.map_or_default(|u| u.wrapped.clone()),
+            loaded: usage.and_then(|u| u.loaded.clone()),
             usage_error: inner.usage_error.clone(),
             updated_at: inner.cache.updated_at.clone(),
             usage_updated_at: inner.cache.usage_updated_at.clone(),
@@ -502,7 +500,7 @@ mod tests {
     use aitrack_core::quota::{QuotaFormat, QuotaWindow};
 
     use super::*;
-    use crate::state::{MachineUsage, PeriodUsage, ProviderUsage, UsageSummary};
+    use crate::state::{PeriodUsage, ProviderUsage, UsageSummary};
 
     const START: f64 = 1_780_315_200_000.0; // 2026-06-01T12:00:00.000Z
 
@@ -515,17 +513,7 @@ mod tests {
 
     fn summary() -> UsageSummary {
         UsageSummary {
-            machines: Some(
-                ["desk", "laptop"]
-                    .map(|name| MachineUsage {
-                        name: name.into(),
-                        timezone: "UTC".into(),
-                        last_updated: String::new(),
-                        current: name == "desk",
-                        providers: IndexMap::new(),
-                    })
-                    .to_vec(),
-            ),
+            providers: IndexMap::from([("codex".to_owned(), ProviderUsage::default())]),
             ..UsageSummary::default()
         }
     }
@@ -685,7 +673,7 @@ mod tests {
         let quotas: Vec<_> = state.providers.iter().map(|p| p.quota.as_ref().unwrap().provider.clone()).collect();
         assert_eq!(quotas, all());
         assert!(!state.refreshing);
-        assert_eq!(state.machines.unwrap().len(), 2);
+        assert!(state.providers[1].usage.is_some());
         assert_eq!(fake.persisted.lock().unwrap().len(), 1);
         assert!(fake.states.lock().unwrap().iter().any(|s| s.refreshing));
     }
@@ -708,7 +696,7 @@ mod tests {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
             loop {
                 let last = fake.states.lock().unwrap().last().cloned();
-                if let Some(state) = last.filter(|s| s.machines.is_some()) {
+                if let Some(state) = last.filter(|s| s.providers[1].usage.is_some()) {
                     assert!(state.refreshing);
                     assert_eq!(state.usage_updated_at.as_deref(), Some("2026-06-01T12:00:00.000Z"));
                     break;
@@ -1032,10 +1020,10 @@ mod tests {
     }
 
     #[test]
-    fn shows_the_cached_machines_before_any_load() {
+    fn shows_the_cached_usage_before_any_load() {
         let cache = CachedState { usage: Some(summary()), ..CachedState::default() };
         let (_, service) = harness_with(Fake::default(), Settings::default(), Some(cache));
-        assert_eq!(service.state().machines.unwrap().len(), 2);
+        assert!(service.state().providers[1].usage.is_some());
     }
 
     #[test]

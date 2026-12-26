@@ -23,6 +23,7 @@ use self::widgets::{IconButton, banner, closable_banner, icon_button, link, spin
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::system::SettingErrors;
+use crate::usage::{LoadedUsage, UsageDetails};
 use crate::whats_new;
 
 pub const WIDTH: f32 = 340.0;
@@ -124,28 +125,28 @@ pub struct Model<'a> {
     pub sync_note: Option<&'a str>,
 }
 
-/// A value built from one state, kept until the state or the rest of its key changes; the state is
+/// A value built from one source, kept until the source or the rest of its key changes; the source is
 /// held so its address cannot be reused by a newer one.
-pub struct Memo<K, V> {
-    slot: Option<(Arc<AppState>, K, Rc<V>)>,
+pub struct Memo<K, V, S = AppState> {
+    slot: Option<(Arc<S>, K, Rc<V>)>,
 }
 
-impl<K, V> Default for Memo<K, V> {
+impl<K, V, S> Default for Memo<K, V, S> {
     fn default() -> Self {
         Self { slot: None }
     }
 }
 
-impl<K: PartialEq, V> Memo<K, V> {
-    pub fn get(&mut self, state: &Arc<AppState>, key: K, build: impl FnOnce() -> V) -> Rc<V> {
+impl<K: PartialEq, V, S> Memo<K, V, S> {
+    pub fn get(&mut self, source: &Arc<S>, key: K, build: impl FnOnce() -> V) -> Rc<V> {
         if let Some((held, held_key, value)) = &self.slot
-            && Arc::ptr_eq(held, state)
+            && Arc::ptr_eq(held, source)
             && *held_key == key
         {
             return Rc::clone(value);
         }
         let value = Rc::new(build());
-        self.slot = Some((Arc::clone(state), key, Rc::clone(&value)));
+        self.slot = Some((Arc::clone(source), key, Rc::clone(&value)));
         value
     }
 }
@@ -168,6 +169,7 @@ pub struct View {
     /// Where Back leaves the release notes for.
     notes_from: Screen,
     grid: Memo<Period, UsageGrid>,
+    details: Memo<(), UsageDetails, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
 }
 
@@ -186,12 +188,18 @@ impl Default for View {
             scroll_to_top: false,
             notes_from: Screen::Dashboard,
             grid: Memo::default(),
+            details: Memo::default(),
             machine_rows: Memo::default(),
         }
     }
 }
 
 impl View {
+    /// None until this run has read the usage.
+    fn details(&mut self, state: &AppState) -> Option<Rc<UsageDetails>> {
+        state.loaded.as_ref().map(|loaded| self.details.get(loaded, (), || loaded.details()))
+    }
+
     const fn open_notes(&mut self) {
         self.notes_from = self.screen;
         self.screen = Screen::Notes;

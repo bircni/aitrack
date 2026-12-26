@@ -26,7 +26,8 @@ pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) 
         }
         ui.label(strong("Wrapped", 15.0, palette.ink));
     });
-    let recaps = &model.state.wrapped;
+    let details = view.details(model.state);
+    let recaps = details.as_ref().map_or(&[][..], |details| &details.wrapped);
     let Some(recap) = recaps.iter().find(|r| Some(r.year) == view.wrapped_year).or_else(|| recaps.first()) else {
         empty(ui, &palette, "No usage to recap yet.");
         return;
