@@ -2,9 +2,9 @@
 
 use eframe::egui::{self, Align, FontId, Layout, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
-use super::dashboard::mark;
 use super::format::INIT_HINT;
 use super::icons::Glyph;
+use super::limits::mark;
 use super::pages::card;
 use super::theme::{Palette, bold};
 use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};

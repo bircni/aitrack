@@ -6,12 +6,13 @@ reads — including other machines synced through your aitrack data repo.
 
 ## What it shows
 
-The popup has two tabs. **Limits** answers whether anything is about to run out; **Usage** shows
-where the tokens and their estimated cost went. The left and right arrow keys switch between them.
+The popup answers whether anything is about to run out and what was spent; the dashboard window has
+the details.
 
 - **Limits** — each provider's session and weekly limits as a bar with the reset time and pace under
   it, then the rest in smaller bars: Claude Code's per-model weekly limits and extra usage and
-  Codex's credits. A small limit shows its reset time and pace on hover.
+  Codex's credits. The provider that needs attention comes first. A small limit shows its reset time
+  and pace on hover.
 - **Pacing** — whether each limit is on track to last until it resets, with alerts when one is
   almost used up or on pace to run out. Settings picks how much left counts as almost used up
   (5, 10, 20 or 30%; 10% by default) and can add an alert for a weekly limit that resets within
@@ -19,39 +20,33 @@ where the tokens and their estimated cost went. The left and right arrow keys sw
   cannot be refreshed, as with an expired login. The tick on a bar is the even-pace marker: where usage would be now if the limit were used evenly
   until it resets. A bar is grey while its limit is on track and takes the warning or critical colour
   when it is not.
-- **Usage** — one period (Today / 7 days / 30 days / All time) sets the estimated cost, the tokens
-  and the breakdown. Below the breakdown is the heatmap of estimated cost per day for the last 18
-  weeks, a column per week from Monday, with the chosen period lit and the other days dimmed; hover
-  a day for its cost. Under it are the current streak, the longest streak and the peak day, all
-  within those 18 weeks, so a streak that began earlier reads as "or more". Numbers come from the
-  same report builder as `aitrack usage`, so they match the CLI.
-- **By model** — the breakdown's default: every model used in the period with its provider and cost and
-  a bar for its share; hover the bar for the share and tokens. The model and project lists show the
-  top five until **Show more** is pressed.
-- **By project** — projects (the git `owner/repo` of the folder the work ran in) with cost, tokens
-  and their share, coloured by provider; open one for its split per provider. Usage that no
-  project explains is shown as `(unattributed)`, and work in folders without a remote as
-  `(no remote)`. Attribution starts with the next refresh (this machine) or sync (other machines), so the list is empty until then and older
-  synced days stay unattributed. The numbers come from the same report builder as
-  `aitrack top projects`.
-- **By machine** — with a synced data repo, the same estimated cost per machine: its share of the
-  period, a 30-day activity strip on one scale for every machine, shaded at the same steps as
-  `aitrack`'s heatmap, the machine's local time when its timezone differs, and when it last
-  synced. A machine that has not synced for three days is marked stale. This machine always shows
-  its live logs. Open a machine for its split per provider and its top models.
-- **Dashboard window** — a resizable window with the same numbers in more room: an overview with cost
-  per day for the last 30 days and a year of activity, then pages for models, projects, machines,
-  limits, Wrapped and Settings. Open it with **Dashboard** in the tray menu; it comes back where you
-  left it. Cmd or Ctrl with 1 to 6 picks a page, with comma opens Settings, with R refreshes and with W
-  closes it. Closing it leaves opentrack running in the tray. On macOS it has a Dock icon while open.
-- **Wrapped** — **Your 2026 Wrapped** under the heatmap opens a recap of the year: tokens, estimated
-  cost, a bar per month, active days, the longest streak, the busiest day and the top models, the same
-  as `aitrack wrapped`. Earlier years with usage can be picked at the top. It counts projects without
-  naming them, and appears once usage has been read after a start.
+- **Spend** — under the limits, the popup shows the estimated cost and tokens of today, the last 7 and
+  the last 30 days, a column per day for the last two weeks, and the three models that cost most.
+  Numbers come from the same report builder as `aitrack usage`, so they match the CLI.
+- **Dashboard window** — a resizable window opened from the popup or with **Dashboard** in the tray
+  menu; it comes back where you left it. Cmd or Ctrl with 1 to 6 picks a page, with comma opens
+  Settings, with R refreshes and with W closes it. Closing it leaves opentrack running in the tray.
+  On macOS it has a Dock icon while open. Its pages:
+  - **Overview** — cost for today, 7 days, 30 days and all time, every limit, cost per day stacked by
+    provider, and a year of activity: a column per week from Monday with the current streak, the
+    longest streak and the peak day. Hover a day for its cost.
+  - **Models** — every model used in the chosen period with its share, tokens and cost.
+  - **Projects** — projects (the git `owner/repo` of the folder the work ran in), the same way; open
+    one for its split per provider. Usage that no project explains is shown as `(unattributed)`, and
+    work in folders without a remote as `(no remote)`. Older synced days stay unattributed. The
+    numbers come from the same report builder as `aitrack top projects`.
+  - **Machines** — with a synced data repo, the estimated cost per machine: its share of the period, a
+    30-day activity strip on one scale for every machine, its local time when its timezone differs,
+    and when it last synced. A machine that has not synced for three days is marked stale. This
+    machine always shows its live logs. Open a machine for its split per provider and its top models.
+  - **Limits** — every provider's limits with their reset time and pace.
+  - **Wrapped** — a recap of the year: tokens, estimated cost, a bar per month, active days, the
+    longest streak, the busiest day and the top models, the same as `aitrack wrapped`. Earlier years
+    with usage can be picked at the top. It counts projects without naming them.
 - **Tray icon** — the opentrack "O" filled like a pie, coloured by pace. It follows the most used
   provider and limit by default; Settings picks a provider and session or weekly instead. Choose
   **Bars** for a rounded progress bar per available limit (session, weekly and model limits),
-  grouped by provider in dashboard order, or **Icon** for
+  grouped by provider in the order set in Settings, or **Icon** for
   the "O". Turn off **Colored** under Tray in Settings for monochrome; macOS adapts it to the menu-bar appearance.
   A limit whose reset has passed is left out until fresh numbers arrive.
 
@@ -73,7 +68,7 @@ opens the running one's dashboard window, or its Settings with `opentrack --sett
 
 - **Sign-in problems** say what to run. Sign in with that tool, then press Retry.
 - **Rate limits** — a retry-after the provider stated cannot be skipped by Refresh or Retry; the
-  provider shows how long is left and a link to its dashboard. With no stated retry-after, Retry
+  provider shows how long is left and a link to its usage page. With no stated retry-after, Retry
   tries again at once.
 - **No numbers** — while usage is loading, failed to load or does not exist yet, totals show a dash
   and say which, never `$0.00`. A real zero still shows `$0.00`.
@@ -173,7 +168,7 @@ One line per event, as `<UTC time> <LEVEL> <topic> <what>`:
 - what `aitrack sync` would print for a sync you start, which names this machine and counts its
   days, and why a sync failed;
 - update checks and installs, and problems with the tray, notifications, the shortcut, starting at
-  login, opening a provider's dashboard, an unreadable `settings.json` or `cache.json`, and
+  login, opening a provider's usage page, an unreadable `settings.json` or `cache.json`, and
   another opentrack that holds the lock or does not answer.
 
 A state is logged when it changes, not at every poll: a provider that fails the same way for an

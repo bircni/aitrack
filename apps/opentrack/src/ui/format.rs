@@ -244,10 +244,7 @@ pub fn day_cost_label(day: &DailyUsage) -> String {
     }
 }
 
-/// How many weeks the popup's usage grid shows, newest last.
-pub const GRID_WEEKS: usize = 18;
-
-/// How many the window's shows: every day of the past year in whole weeks.
+/// How many weeks the usage grid shows, newest last: every day of the past year in whole weeks.
 pub const YEAR_WEEKS: usize = 53;
 
 /// The columns a month's name covers.
@@ -261,12 +258,10 @@ pub struct GridCell {
     pub row: usize,
     /// Its shade, 0 to 4, as the heatmap levels a day.
     pub level: u8,
-    /// Whether the selected period covers it.
-    pub lit: bool,
     pub day: DailyUsage,
 }
 
-/// The heatmap `aitrack show` draws, for the days the popup holds, with the stats printed under it.
+/// The heatmap `aitrack show` draws, with the stats printed under it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageGrid {
     /// How many columns to make room for.
@@ -283,30 +278,23 @@ pub struct UsageGrid {
 
 /// Lays the daily series out in Monday-first weeks. Days before the first Monday are left out of
 /// the grid but still count for the streaks, and an idle today does not end the current one.
-pub fn usage_grid(daily: &[DailyUsage], period: Period, weeks: usize) -> UsageGrid {
+pub fn usage_grid(daily: &[DailyUsage], weeks: usize) -> UsageGrid {
     let active = |day: &DailyUsage| day.cost_usd > 0.0 || day.has_unpriced_tokens;
     let finished = if daily.last().is_some_and(|day| !active(day)) { &daily[..daily.len() - 1] } else { daily };
     let current_streak = finished.iter().rev().take_while(|day| active(day)).count();
     let longest_streak = daily.split(|day| !active(day)).map(<[DailyUsage]>::len).max().unwrap_or(0);
     let peak = daily.iter().filter(|day| day.cost_usd > 0.0).max_by(|a, b| a.cost_usd.total_cmp(&b.cost_usd));
     let top = peak.map_or(0.0, |day| day.cost_usd);
-    let lit_from = match period {
-        Period::Today => daily.len().saturating_sub(1),
-        Period::Week => daily.len().saturating_sub(7),
-        Period::Month => daily.len().saturating_sub(30),
-        Period::All => 0,
-    };
-    let days: Vec<(usize, Day, &DailyUsage)> =
-        daily.iter().enumerate().filter_map(|(index, day)| Some((index, Day::parse(&day.date)?, day))).collect();
+    let days: Vec<(Day, &DailyUsage)> = daily.iter().filter_map(|day| Some((Day::parse(&day.date)?, day))).collect();
     let monday = |day: Day| day.weekday().to_monday_zero_offset() == 0;
-    let first = days.iter().position(|(_, day, _)| monday(*day)).unwrap_or(0);
-    let Some(origin) = days.get(first).map(|(_, day, _)| day.monday_of_week()) else {
+    let first = days.iter().position(|(day, _)| monday(*day)).unwrap_or(0);
+    let Some(origin) = days.get(first).map(|(day, _)| day.monday_of_week()) else {
         return UsageGrid { weeks, ..UsageGrid::default() };
     };
     let mut months: Vec<(usize, &'static str)> = Vec::new();
     let cells = days[first..]
         .iter()
-        .map(|(index, date, day)| {
+        .map(|(date, day)| {
             let offset = usize::try_from(origin.inclusive_days_to(*date) - 1).unwrap_or(0);
             let (column, row) = (offset / 7, offset % 7);
             let month = MONTHS[usize::try_from(date.date().month() - 1).unwrap_or(0)];
@@ -315,7 +303,7 @@ pub fn usage_grid(daily: &[DailyUsage], period: Period, weeks: usize) -> UsageGr
             }
             let level =
                 if day.cost_usd > 0.0 { intensity_level(day.cost_usd, top) } else { u8::from(day.has_unpriced_tokens) };
-            GridCell { column, row, level, lit: *index >= lit_from, day: (*day).clone() }
+            GridCell { column, row, level, day: (*day).clone() }
         })
         .collect();
     // A grid that starts late in a month has no room for that month's name.
@@ -409,23 +397,43 @@ pub struct LimitStatus {
     pub line: String,
 }
 
-/// Cached limits and ones whose reset has passed say nothing about now and are left out.
-pub fn limit_status(clock: &Clock, providers: &[ProviderState], now: f64) -> Option<LimitStatus> {
-    let live = providers.iter().filter(|provider| provider.quota_error.is_none()).flat_map(|provider| {
-        let windows = provider.quota.iter().flat_map(|quota| &quota.windows);
-        windows.filter(|window| !has_reset(clock, window, now)).map(move |window| (provider, window))
-    });
-    let mut worst: Option<(Tone, &ProviderState, &QuotaWindow, PaceProjection)> = None;
-    for (provider, window) in live {
+/// A provider's most urgent limit that needs attention. Cached limits and ones whose reset has passed
+/// say nothing about now and are left out.
+fn worst_limit<'a>(
+    clock: &Clock,
+    provider: &'a ProviderState,
+    now: f64,
+) -> Option<(Tone, &'a QuotaWindow, PaceProjection)> {
+    let quota = provider.quota.as_ref().filter(|_| provider.quota_error.is_none())?;
+    let mut worst: Option<(Tone, &QuotaWindow, PaceProjection)> = None;
+    for window in quota.windows.iter().filter(|window| !has_reset(clock, window, now)) {
         let pace = project_pace(window, now);
         let tone = meter_tone(window, &pace);
         let is_worse =
-            worst.as_ref().is_none_or(|(most, _, w, _)| (tone, window.used_percent) > (*most, w.used_percent));
+            worst.as_ref().is_none_or(|(most, held, _)| (tone, window.used_percent) > (*most, held.used_percent));
         if tone > Tone::Calm && is_worse {
-            worst = Some((tone, provider, window, pace));
+            worst = Some((tone, window, pace));
         }
     }
-    let (tone, provider, window, pace) = worst?;
+    worst
+}
+
+/// The providers with the ones that need attention first, otherwise in the user's order.
+pub fn by_urgency<'a>(clock: &Clock, providers: &'a [ProviderState], now: f64) -> Vec<&'a ProviderState> {
+    let mut sorted: Vec<&ProviderState> = providers.iter().collect();
+    sorted.sort_by_key(|provider| std::cmp::Reverse(worst_limit(clock, provider, now).map(|(tone, ..)| tone)));
+    sorted
+}
+
+pub fn limit_status(clock: &Clock, providers: &[ProviderState], now: f64) -> Option<LimitStatus> {
+    let mut worst: Option<(&ProviderState, (Tone, &QuotaWindow, PaceProjection))> = None;
+    for provider in providers {
+        let Some(limit) = worst_limit(clock, provider, now) else { continue };
+        if worst.as_ref().is_none_or(|(_, held)| (limit.0, limit.1.used_percent) > (held.0, held.1.used_percent)) {
+            worst = Some((provider, limit));
+        }
+    }
+    let (provider, (tone, window, pace)) = worst?;
     let reading = pace_label(&pace, now, clock.zone())
         .unwrap_or_else(|| format!("{} used", format_percent(fill_percent(window, false) / 100.0)));
     Some(LimitStatus {
@@ -665,24 +673,22 @@ mod tests {
         // 2026-05-01 is a Friday.
         let costs = [1.0, 0.0, 2.0, 2.0, 4.0, 0.0, 0.0, 3.0, 1.0, 0.0];
         let daily = usage(&costs, 0.0).daily;
-        let grid = usage_grid(&daily, Period::Today, GRID_WEEKS);
+        let grid = usage_grid(&daily, 18);
         let places: Vec<(&str, usize, usize)> =
             grid.cells.iter().map(|c| (c.day.date.as_str(), c.column, c.row)).collect();
         assert_eq!(places[0], ("2026-05-04", 0, 0));
         assert_eq!(places[6], ("2026-05-10", 0, 6));
         assert_eq!(grid.months, [(0, "May")]);
-        assert_eq!(grid.cells.iter().filter(|c| c.lit).count(), 1);
-        assert_eq!(usage_grid(&daily, Period::All, GRID_WEEKS).cells.iter().filter(|c| !c.lit).count(), 0);
         // Today is idle, which does not end the streak the two days before it made.
         assert_eq!((grid.current_streak, grid.longest_streak, grid.streak_capped), (2, 3, false));
         assert_eq!(grid.peak.as_ref().map(|day| day.date.as_str()), Some("2026-05-05"));
         assert_eq!(grid.cells[1].level, 4);
-        assert_eq!(usage_grid(&[], Period::All, 0), UsageGrid::default());
+        assert_eq!(usage_grid(&[], 0), UsageGrid::default());
         let late: Vec<DailyUsage> = ["2026-08-31", "2026-09-01", "2026-09-07"]
             .map(|date| DailyUsage { date: date.to_owned(), ..daily[0].clone() })
             .into();
-        assert_eq!(usage_grid(&late, Period::All, GRID_WEEKS).months, [(0, "Sep")]);
-        assert!(usage_grid(&daily[2..5], Period::All, GRID_WEEKS).streak_capped);
+        assert_eq!(usage_grid(&late, 18).months, [(0, "Sep")]);
+        assert!(usage_grid(&daily[2..5], 18).streak_capped);
     }
 
     #[test]
@@ -762,7 +768,10 @@ mod tests {
         assert_eq!(limit_status(&clock(), std::slice::from_ref(&calm), now), None);
 
         let full = limits("Codex", vec![window(85.0), sonnet]);
-        let status = limit_status(&clock(), &[calm.clone(), full.clone()], now).unwrap();
+        let both = [calm.clone(), full.clone()];
+        let order: Vec<&str> = by_urgency(&clock(), &both, now).iter().map(|p| p.key.as_str()).collect();
+        assert_eq!(order, [full.key.as_str(), calm.key.as_str()]);
+        let status = limit_status(&clock(), &both, now).unwrap();
         assert_eq!((status.tone, status.line.as_str()), (Tone::Crit, "Codex · Weekly · Sonnet: 92% used"));
 
         // A cached limit, or one whose reset has passed, says nothing about now.
