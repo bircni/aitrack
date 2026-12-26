@@ -1,4 +1,4 @@
-//! The tabs, the Limits tab with each provider's limits, and the compact view.
+//! Each provider's limits, in full and in the popup's compact view.
 
 use aitrack_core::quota::pacing::{PaceProjection, PaceSeverity, project_pace};
 use aitrack_core::quota::{QuotaFormat, QuotaWindow};
@@ -7,13 +7,12 @@ use eframe::egui::{
 };
 
 use super::format::{
-    Availability, ProblemAction, fill_percent, format_cost, format_limit_value, format_number, format_reset,
-    format_updated, is_primary_limit, limit_label, limit_status, pace_label, problem_line, usage_availability,
-    usage_note,
+    ProblemAction, fill_percent, format_cost, format_limit_value, format_number, format_reset, format_updated,
+    is_primary_limit, limit_label, limit_status, pace_label, problem_line,
 };
 use super::theme::Palette;
-use super::widgets::{bar, empty, fixed, link, section, spin_angle, spread, strong, tabs, text};
-use super::{Action, Frame, Model, Tab, View, retry_banner, views};
+use super::widgets::{bar, empty, fixed, link, spin_angle, spread, strong, text};
+use super::{Action, Frame, Model};
 use crate::pace::{Tone, has_reset, meter_tone};
 use crate::settings::Settings;
 use crate::state::ProviderState;
@@ -24,39 +23,6 @@ const NO_PACE: PaceProjection = PaceProjection {
     even_pace_percent: None,
     run_out_at: None,
 };
-
-pub const TABS: [(Tab, &str); 2] = [(Tab::Limits, "Limits"), (Tab::Usage, "Usage")];
-
-pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
-    let palette = frame.palette;
-    let state = model.state;
-    let availability = usage_availability(state);
-    ui.add_space(14.0);
-    if availability == Availability::Off {
-        empty(ui, &palette, &format!("{}. Choose some in Settings.", usage_note(Availability::Off)));
-        return;
-    }
-    EguiFrame::new().inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 0 }).show(ui, |ui| {
-        tabs(ui, &palette, &mut view.tab, &TABS);
-    });
-    if state.pull_error.is_some() || state.sync_result.as_ref().is_some_and(|r| !r.ok) {
-        ui.add_space(10.0);
-    }
-    if let Some(error) = &state.pull_error {
-        retry_banner(ui, frame, error, || Action::Refresh);
-    }
-    if let Some(result) = state.sync_result.as_ref().filter(|r| !r.ok) {
-        retry_banner(ui, frame, format!("Sync failed: {}", result.message), || Action::Sync);
-    }
-    match view.tab {
-        Tab::Limits => {
-            for provider in &state.providers {
-                section(ui, &palette, |ui| provider_limits(ui, model, frame, provider));
-            }
-        }
-        Tab::Usage => views::usage(ui, view, model, frame, availability),
-    }
-}
 
 pub fn mark(ui: &mut Ui, frame: &Frame<'_>, key: &str, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
@@ -101,7 +67,7 @@ pub fn provider_limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, pr
                     }
                 }
                 ProblemAction::Dashboard => {
-                    if link(ui, &palette, "Open dashboard", true).clicked() {
+                    if link(ui, &palette, "Open usage page", true).clicked() {
                         frame.act(Action::OpenProviderPage(provider.key.clone()));
                     }
                 }

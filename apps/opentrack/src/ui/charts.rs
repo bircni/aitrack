@@ -24,26 +24,36 @@ fn axis_label(value: f64) -> String {
     if value >= 1.0 || value == 0.0 { format!("${}", super::format::format_number(value)) } else { format_cost(value) }
 }
 
-/// Stacked columns over a cost axis, labelled every `every` columns counted from the last one.
+/// Stacked columns over a cost axis, labelled every `every` columns counted from the last one; `None`
+/// draws the columns alone.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss,
     reason = "a few hundred columns and shares of at most 1, drawn in f32"
 )]
-pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], every: usize, summary: &str) {
+pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], every: Option<usize>, summary: &str) {
     const AXIS: f32 = 44.0;
     const LABELS: f32 = 18.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, summary));
-    let plot = Rect::from_min_max(Pos2::new(rect.left() + AXIS, rect.top() + 6.0), rect.max - Vec2::new(0.0, LABELS));
+    let plot = if every.is_some() {
+        Rect::from_min_max(Pos2::new(rect.left() + AXIS, rect.top() + 6.0), rect.max - Vec2::new(0.0, LABELS))
+    } else {
+        rect
+    };
     let total = |column: &Column| column.parts.iter().map(|(value, _)| value).sum::<f64>();
     let peak = columns.iter().map(total).fold(0.0, f64::max);
     let step = axis_step(if peak > 0.0 { peak } else { 1.0 });
     let steps = (peak / step).ceil().max(1.0);
-    let y = |value: f64| plot.bottom() - (value / (step * steps)) as f32 * plot.height();
+    let top = if every.is_some() || peak <= 0.0 { step * steps } else { peak };
+    let y = |value: f64| plot.bottom() - (value / top) as f32 * plot.height();
     let font = FontId::proportional(10.0);
-    for tick in 0..=steps as usize {
+    if every.is_none() {
+        ui.painter().hline(plot.x_range(), plot.bottom() - 0.5, Stroke::new(1.0, palette.rule));
+    }
+    let ticks = if every.is_some() { steps as usize + 1 } else { 0 };
+    for tick in 0..ticks {
         let value = tick as f64 * step;
         let line = y(value).round() + 0.5;
         ui.painter().hline(plot.x_range(), line, Stroke::new(1.0, palette.rule));
@@ -72,7 +82,7 @@ pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], 
             let round = if Some(part) == last { (width / 3.0).min(4.0) as u8 } else { 0 };
             ui.painter().rect_filled(shape, CornerRadius { nw: round, ne: round, sw: 0, se: 0 }, *color);
         }
-        if (columns.len() - 1 - index).is_multiple_of(every) && !column.label.is_empty() {
+        if every.is_some_and(|every| (columns.len() - 1 - index).is_multiple_of(every)) {
             let half = ui.painter().layout_no_wrap(column.label.clone(), font.clone(), palette.ink2).size().x / 2.0;
             let x = (left + slot / 2.0).clamp(plot.left() + half, plot.right() - half);
             ui.painter().text(
@@ -89,7 +99,7 @@ pub fn columns(ui: &mut Ui, palette: &Palette, height: f32, columns: &[Column], 
     }
 }
 
-/// A column per week, Monday first, with the chosen period lit.
+/// A column per week, Monday first.
 pub fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
     const LABELS: f32 = 26.0;
     const MONTHS: f32 = 14.0;
@@ -119,8 +129,6 @@ pub fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
         let min = Pos2::new(origin.x + at(day.column, cell), origin.y + at(day.row, cell));
         let square = Rect::from_min_size(min, Vec2::splat(cell));
         let color = if day.level == 0 { palette.track } else { ramp[usize::from(day.level - 1)] };
-        // The days outside the chosen period stay, dimmed, so the period reads against them.
-        let color = if day.lit { color } else { Palette::mix(color, 0.4, palette.surface) };
         ui.painter().rect_filled(square, radius, color);
         if pointer.is_some_and(|p| square.expand(gap / 2.0).contains(p)) {
             let tip = format!("{} · {}", format_day(&day.day.date), day_cost_label(&day.day));

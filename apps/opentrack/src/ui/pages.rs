@@ -8,13 +8,13 @@ use eframe::egui::{
 };
 
 use super::charts::{Column, columns, heatmap};
-use super::dashboard::{mark, provider_limits};
 use super::format::{
-    Availability, INIT_HINT, Period, ShareBasis, Spend, UsageGrid, YEAR_WEEKS, by_cost_then_tokens, combined_daily,
+    Availability, INIT_HINT, Period, ShareBasis, Spend, YEAR_WEEKS, by_cost_then_tokens, combined_daily,
     day_cost_label, empty_usage_guidance, format_cost, format_day, format_percent, format_tokens, is_priced,
     period_projects, period_usage, spend_label, total_spend, usage_availability, usage_grid, usage_note,
 };
 use super::icons::{Glyph, paint_glyph};
+use super::limits::{mark, provider_limits};
 use super::theme::{Palette, bold};
 use super::views::{self, machine_status, strip};
 use super::widgets::{bar, fixed, link, paint_focus, segmented, strong, text};
@@ -94,14 +94,16 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
             ui.label(text(format!("last {CHART_DAYS} days"), 12.0, palette.ink2));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| legend(ui, &palette, state));
         });
-        daily_chart(ui, &palette, state);
+        daily_chart(ui, &palette, state, CHART_DAYS, 180.0, Some(7));
     });
-    let grid = year(view, state);
-    card(ui, &palette, |ui| {
-        ui.label(strong("Activity", 13.0, palette.ink));
-        heatmap(ui, &palette, &grid);
-        views::stats(ui, &palette, &grid);
-    });
+    if let Some(details) = view.details(state) {
+        let grid = view.year.get(state, (), || usage_grid(&details.daily, YEAR_WEEKS));
+        card(ui, &palette, |ui| {
+            ui.label(strong("Activity", 13.0, palette.ink));
+            heatmap(ui, &palette, &grid);
+            views::stats(ui, &palette, &grid);
+        });
+    }
     card(ui, &palette, |ui| {
         ui.horizontal(|ui| {
             ui.label(strong("Top models", 13.0, palette.ink));
@@ -145,15 +147,16 @@ fn legend(ui: &mut Ui, palette: &Palette, state: &AppState) {
     }
 }
 
-fn daily_chart(ui: &mut Ui, palette: &Palette, state: &AppState) {
+/// Cost per day, stacked by provider; an axis when `every` says how often to name a day.
+pub fn daily_chart(ui: &mut Ui, palette: &Palette, state: &AppState, days: usize, height: f32, every: Option<usize>) {
     let series: Vec<(&str, Color32, Vec<DailyUsage>)> = state
         .providers
         .iter()
         .filter_map(|p| {
-            Some((p.label.as_str(), palette.ramp(&p.key)[2], combined_daily([Some(p.usage.as_ref()?)], CHART_DAYS)))
+            Some((p.label.as_str(), palette.ramp(&p.key)[2], combined_daily([Some(p.usage.as_ref()?)], days)))
         })
         .collect();
-    let totals = combined_daily(state.providers.iter().map(|p| p.usage.as_ref()), CHART_DAYS);
+    let totals = combined_daily(state.providers.iter().map(|p| p.usage.as_ref()), days);
     let on = |daily: &[DailyUsage], date: &str| daily.iter().find(|day| day.date == date).map_or(0.0, |d| d.cost_usd);
     let days: Vec<Column> = totals
         .iter()
@@ -172,23 +175,10 @@ fn daily_chart(ui: &mut Ui, palette: &Palette, state: &AppState) {
         || "Estimated cost per day, nothing yet".to_owned(),
         |day| format!("Estimated cost per day, highest {} on {}", format_cost(day.cost_usd), format_day(&day.date)),
     );
-    columns(ui, palette, 180.0, &days, 7, &summary);
+    columns(ui, palette, height, &days, every, &summary);
 }
 
-/// A year of days once this run has read them, else the ones remembered from the last run.
-fn year(view: &mut View, state: &std::sync::Arc<AppState>) -> std::sync::Arc<UsageGrid> {
-    let details = view.details(state);
-    view.year.get(state, (), || {
-        let days = YEAR_WEEKS * 7;
-        let daily = details.map_or_else(
-            || combined_daily(state.providers.iter().map(|p| p.usage.as_ref()), days),
-            |details| details.daily.clone(),
-        );
-        usage_grid(&daily, Period::All, YEAR_WEEKS)
-    })
-}
-
-fn model_rows(state: &AppState, period: Period) -> Vec<(&str, &str, Spend)> {
+pub fn model_rows(state: &AppState, period: Period) -> Vec<(&str, &str, Spend)> {
     let mut rows: Vec<(&str, &str, Spend)> = state
         .providers
         .iter()
@@ -203,7 +193,7 @@ fn model_rows(state: &AppState, period: Period) -> Vec<(&str, &str, Spend)> {
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "a share of at most 1, drawn in f32")]
-fn share_of(basis: &ShareBasis, spend: &Spend) -> f32 {
+pub fn share_of(basis: &ShareBasis, spend: &Spend) -> f32 {
     if basis.total > 0.0 { (basis.measure(spend) / basis.total) as f32 } else { 0.0 }
 }
 

@@ -63,42 +63,12 @@ pub fn bar(
     response
 }
 
-/// Text tabs with a rule under the chosen one.
-pub fn tabs<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, options: &[(T, &str)]) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 18.0;
-        for (option, label) in options {
-            let selected = *value == *option;
-            let color = if selected { palette.ink } else { palette.ink2 };
-            let galley = egui::WidgetText::from(strong(*label, 13.0, color)).into_galley(
-                ui,
-                Some(egui::TextWrapMode::Extend),
-                f32::INFINITY,
-                egui::TextStyle::Body,
-            );
-            let (rect, response) = ui.allocate_exact_size(galley.size() + Vec2::new(0.0, 7.0), Sense::click());
-            ui.painter().galley(rect.min, galley, color);
-            if selected {
-                ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(2.0, palette.ink));
-            }
-            response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, *label));
-            paint_focus(ui, palette, &response, rect, 3);
-            if response.clicked() && !selected {
-                *value = *option;
-                changed = true;
-            }
-        }
-    });
-    changed
-}
-
 fn banner_frame(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui)) {
     // The popup has no margin of its own; a page of the window does.
     let margin = if ui.available_width() > super::WIDTH {
         Margin::ZERO
     } else {
-        Margin { left: 12, right: 12, top: 0, bottom: 12 }
+        Margin { left: 12, right: 12, top: 10, bottom: 6 }
     };
     Frame::new()
         .fill(palette.raised)

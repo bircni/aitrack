@@ -1,11 +1,12 @@
 //! The popup, drawn from the service's state; what the user asks for comes back as [`Action`]s.
 
 mod charts;
-mod dashboard;
 pub mod format;
 pub mod icons;
+mod limits;
 mod notes;
 mod pages;
+mod popup;
 mod settings_screen;
 pub mod theme;
 mod views;
@@ -33,20 +34,6 @@ pub const WIDTH: f32 = 340.0;
 /// The height before the first layout measures the content.
 pub const INITIAL_HEIGHT: f32 = 560.0;
 const FOOTER_HEIGHT: f32 = 48.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tab {
-    Limits,
-    Usage,
-}
-
-/// What the Usage tab splits the period's spend by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum By {
-    Model,
-    Project,
-    Machine,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -180,16 +167,11 @@ impl<K: PartialEq, V, S> Memo<K, V, S> {
 /// What the popup, or the window, remembers between frames.
 pub struct View {
     pub period: Period,
-    pub tab: Tab,
-    pub by: By,
     pub open_row: Option<String>,
-    /// Whether the open breakdown lists every row.
-    pub show_all: bool,
     /// The year recapped; the newest until one is picked.
     pub wrapped_year: Option<i16>,
     pub shortcut: Option<String>,
     pub scroll_to_top: bool,
-    grid: Memo<Period, UsageGrid>,
     year: Memo<(), UsageGrid>,
     details: Memo<(), UsageDetails, LoadedUsage>,
     machine_rows: Memo<Period, Vec<views::Row>>,
@@ -198,15 +180,11 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
-            period: Period::Today,
-            tab: Tab::Limits,
-            by: By::Model,
+            period: Period::Month,
             open_row: None,
-            show_all: false,
             wrapped_year: None,
             shortcut: None,
             scroll_to_top: false,
-            grid: Memo::default(),
             year: Memo::default(),
             details: Memo::default(),
             machine_rows: Memo::default(),
@@ -251,7 +229,7 @@ pub fn draw(
     palette: Palette,
 ) -> (Vec<Action>, f32) {
     let mut frame = Frame { palette, marks, actions: Vec::new() };
-    handle_keys(ui, view, model, &mut frame);
+    handle_keys(ui, model, &mut frame);
     let full = ui.max_rect();
     ui.painter().rect_filled(full, CornerRadius::ZERO, palette.surface);
     let body_height = full.height() - FOOTER_HEIGHT;
@@ -265,7 +243,7 @@ pub fn draw(
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
             ui.set_width(full.width());
             ui.set_max_width(full.width());
-            body(ui, view, model, &mut frame);
+            popup::show(ui, model, &mut frame);
         });
         content_height = output.content_size.y;
         let below = output.state.clamped_offset().y + output.inner_rect.height() < output.content_size.y - 1.0;
@@ -292,19 +270,10 @@ fn fade(ui: &Ui, rect: Rect, surface: Color32) {
     ui.painter().add(mesh);
 }
 
-fn handle_keys(ui: &Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+fn handle_keys(ui: &Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let typing = ui.ctx().egui_wants_keyboard_input();
-    let (escape, left, right) = ui.input(|i| {
-        (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight))
-    });
-    if escape && !typing && !model.settings.keep_open {
+    if !typing && !model.settings.keep_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         frame.act(Action::Hide);
-    }
-    if !typing && (left || right) {
-        let tabs = dashboard::TABS;
-        let index = tabs.iter().position(|(tab, _)| *tab == view.tab).unwrap_or(0);
-        let step = if right { 1 } else { tabs.len() - 1 };
-        view.tab = tabs[(index + step) % tabs.len()].0;
     }
 }
 
@@ -317,15 +286,6 @@ fn retry_banner(ui: &mut Ui, frame: &mut Frame<'_>, message: impl Into<String>, 
             frame.act(action());
         }
     });
-}
-
-fn body(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
-    app_notices(ui, model, frame);
-    if model.settings.compact {
-        dashboard::compact(ui, model, frame);
-    } else {
-        dashboard::show(ui, view, model, frame);
-    }
 }
 
 /// Everything that needs the user's attention, above a page; whether they asked for the release notes.
@@ -419,6 +379,9 @@ fn footer_bar(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect)
         });
         if sync.inner.clicked() {
             frame.act(Action::Sync);
+        }
+        if icon_button(ui, &palette, IconButton::new(Glyph::Grid, "Open dashboard")).clicked() {
+            frame.act(Action::OpenWindow(Page::Overview));
         }
         let compact = model.settings.compact;
         let label = if compact { "Full view" } else { "Compact view" };

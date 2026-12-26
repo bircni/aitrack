@@ -6,8 +6,8 @@ use aitrack_core::display::heatmap::stats::{format_month_label, format_peak_date
 use aitrack_core::display::wrapped::{cost_label, days_label, growth_label};
 use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo};
 
-use super::dashboard::mark;
 use super::format::format_percent;
+use super::limits::mark;
 use super::pages::{beside, card};
 use super::theme::Palette;
 use super::widgets::{bar, fixed, segmented, strong, text};

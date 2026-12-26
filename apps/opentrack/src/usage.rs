@@ -28,8 +28,8 @@ use crate::state::{
     ProviderUsage, ProviderUsages, UsageSummary,
 };
 
-/// The usage grid's 18 weeks; the machine strips show the last 30 of these days.
-const TREND_DAYS: i64 = 126;
+/// What the daily charts and the machine strips show.
+const TREND_DAYS: i64 = 30;
 
 /// The window's activity grid: 53 whole weeks.
 const YEAR_DAYS: i64 = 371;
@@ -356,7 +356,7 @@ mod tests {
         let data = vec![("codex", vec![("2026-06-15", partial), ("2026-06-14", day(10, 2, 1.0, "gpt-5"))])];
         let daily = &summarize(data, "UTC", "2026-06-15T12:00:00Z").providers["codex"].daily;
         assert_eq!(
-            daily[124..],
+            daily[28..],
             [
                 DailyUsage { date: "2026-06-14".into(), cost_usd: 1.0, has_unpriced_tokens: false },
                 DailyUsage { date: "2026-06-15".into(), cost_usd: 1.0, has_unpriced_tokens: true },
@@ -398,7 +398,7 @@ mod tests {
         );
         let tokens = [&claude.yesterday, &claude.last7_days, &claude.last30_days, &claude.all_time].map(|p| p.tokens);
         assert_eq!(tokens, [15.0, 165.0, 165.0, 195.0]);
-        assert_eq!(claude.daily.len(), 126);
+        assert_eq!(claude.daily.len(), 30);
         assert_eq!(claude.daily.last().unwrap().date, "2026-06-15");
         assert_eq!(summary.providers["codex"].today, PeriodUsage::default());
     }
@@ -445,7 +445,7 @@ mod tests {
         assert_eq!(desk.providers.keys().collect::<Vec<_>>(), ["claude_code"], "an unknown provider is dropped");
         assert_eq!((laptop.name.as_str(), laptop.current), ("laptop", true));
         assert_eq!(laptop.providers["codex"].yesterday.tokens, 20.0);
-        assert_eq!(laptop.providers["codex"].daily[124].cost_usd, 0.2);
+        assert_eq!(laptop.providers["codex"].daily[28].cost_usd, 0.2);
     }
 
     #[test]
