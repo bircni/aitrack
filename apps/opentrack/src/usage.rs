@@ -9,6 +9,7 @@ use aitrack_core::config::resolve_machine_id;
 use aitrack_core::data::aggregate::has_unpriced_usage;
 use aitrack_core::data::local_data::build_machine_data;
 use aitrack_core::data::project_usage::ProjectBreakdown;
+use aitrack_core::data::trend::{Trend, month_forecast, trend};
 use aitrack_core::data::types::{DayMap, MachineFile};
 use aitrack_core::data::usage_data::{ZonedUsageData, is_cloned, load_merged_provider_data, merge_usage_sources};
 use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
@@ -141,6 +142,15 @@ fn project_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData) -> Proje
     }
 }
 
+/// The calendar month so far, as `aitrack usage thismonth` counts it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MonthUsage {
+    pub spent: f64,
+    /// None while there is too little usage to tell.
+    pub forecast: Option<f64>,
+    pub partial: bool,
+}
+
 /// What a load read. The popup's own numbers are built from it at once, the rest when it is looked at.
 pub struct LoadedUsage {
     pricing: Arc<ModelPricing>,
@@ -229,6 +239,17 @@ impl LoadedUsage {
             }
         }
         year
+    }
+
+    pub fn trend(&self, days: i64) -> Trend {
+        trend(&self.data.provider_data, days, self.today())
+    }
+
+    pub fn month(&self) -> MonthUsage {
+        let report = build_usage_report(&self.context(), &self.data, &options(UsagePeriod::ThisMonth));
+        let Ok(UsageReport { totals, .. }) = report else { return MonthUsage::default() };
+        let forecast = month_forecast(&self.data.provider_data, totals.cost_usd, self.today());
+        MonthUsage { spent: totals.cost_usd, forecast, partial: totals.has_unpriced_tokens }
     }
 
     pub fn summary(self) -> UsageSummary {

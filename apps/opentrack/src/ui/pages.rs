@@ -2,6 +2,8 @@
 
 use std::fmt::Write as _;
 
+use aitrack_core::data::trend::Trend;
+use aitrack_core::providers::provider_label;
 use aitrack_core::store::machine_tag::{MAX_TAG_CHARS, UPDATE_IT_FIRST, tidy_tag};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontId, Frame as EguiFrame, Layout, Margin, Role, Sense, Stroke, Ui, Vec2,
@@ -24,6 +26,9 @@ use crate::state::{AppState, DailyUsage, MachineUsage};
 
 const CHART_DAYS: usize = 30;
 const TOP_MODELS: usize = 5;
+
+/// What the trends page looks back; whole weeks where it draws weeks.
+pub const TREND_SPANS: [(i64, &str); 3] = [(30, "30 days"), (90, "90 days"), (364, "52 weeks")];
 
 /// A block of a page; the window has room to set its blocks apart as cards.
 pub fn card<R>(ui: &mut Ui, palette: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -123,19 +128,131 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
 
 fn tile(ui: &mut Ui, palette: &Palette, state: &AppState, period: Period) {
     let spend = total_spend(state.providers.iter().map(|p| p.usage.as_ref()), period);
+    let figure = if is_priced(&spend) { format_cost(spend.cost_usd) } else { "—".into() };
+    let partial = if spend.has_cost && spend.has_unpriced_tokens { "partial · " } else { "" };
+    figure_tile(ui, palette, period.label(), figure, &format!("{partial}{} tokens", format_tokens(spend.tokens)));
+}
+
+fn figure_tile(ui: &mut Ui, palette: &Palette, label: &str, figure: String, below: &str) {
     card(ui, palette, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        ui.label(text(period.label(), 12.0, palette.ink2));
-        let figure = if is_priced(&spend) { format_cost(spend.cost_usd) } else { "—".into() };
+        ui.label(text(label, 12.0, palette.ink2));
         let wide = ui.painter().layout_no_wrap(figure.clone(), FontId::new(22.0, bold()), palette.ink).size().x;
         let size = 22.0 * (ui.available_width() / wide).min(1.0);
         ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 26.0), Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_height(26.0);
             ui.add(egui::Label::new(strong(figure, size.floor(), palette.ink)).extend());
         });
-        let partial = if spend.has_cost && spend.has_unpriced_tokens { "partial · " } else { "" };
-        ui.label(text(format!("{partial}{} tokens", format_tokens(spend.tokens)), 11.0, palette.ink2));
+        ui.add(egui::Label::new(text(below, 11.0, palette.ink2)).truncate()).on_hover_text(below);
     });
+}
+
+/// `+12%`, or a dash where there is nothing to compare with.
+fn change(now: f64, before: Option<f64>) -> String {
+    let Some(before) = before.filter(|before| *before > 0.0) else { return "—".into() };
+    let change = now / before - 1.0;
+    let sign = if change < 0.0 { "−" } else { "+" };
+    format!("{sign}{}", format_percent(change.abs()))
+}
+
+pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
+    let palette = frame.palette;
+    if !ready(ui, &palette, model.state) {
+        return;
+    }
+    let Some(loaded) = &model.state.loaded else {
+        note(ui, &palette, "Trends show after the next refresh.");
+        return;
+    };
+    let length = view.trend_days;
+    let shown = view.trend.get(loaded, length, || (loaded.trend(length), loaded.month()));
+    let (trend, month) = &*shown;
+    let span = TREND_SPANS.iter().find(|(days, _)| *days == length).map_or("", |(_, label)| label);
+    split(ui, 3, |ui, index| match index {
+        0 => {
+            let partial = if trend.partial { "partial · " } else { "" };
+            let below = trend.previous.map_or_else(
+                || "Not enough history to compare".to_owned(),
+                |before| format!("{} from {}", change(trend.cost, Some(before)), format_cost(before)),
+            );
+            let label = format!("Last {span}");
+            figure_tile(ui, &palette, &label, format_cost(trend.cost), &format!("{partial}{below}"));
+        }
+        1 => {
+            #[expect(clippy::cast_precision_loss, reason = "at most a year of days")]
+            let mean = trend.cost / length as f64;
+            figure_tile(ui, &palette, "Per day", format_cost(mean), &format!("mean of the last {span}"));
+        }
+        _ => {
+            let partial = if month.partial { "partial · " } else { "" };
+            let (label, figure, below) = month.forecast.map_or_else(
+                || ("This month so far", month.spent, "A forecast needs a week of usage".to_owned()),
+                |cost| ("This month, forecast", cost, format!("estimate · {} so far", format_cost(month.spent))),
+            );
+            figure_tile(ui, &palette, label, format_cost(figure), &format!("{partial}{below}"));
+        }
+    });
+    let weekly = length > 90;
+    card(ui, &palette, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strong(if weekly { "Cost per week" } else { "Cost per day" }, 13.0, palette.ink));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| legend(ui, &palette, model.state));
+        });
+        trend_chart(ui, &palette, trend, if weekly { 7 } else { 1 });
+    });
+    card(ui, &palette, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strong("By provider", 13.0, palette.ink));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for label in ["Change", "Before", "Est. cost"] {
+                    fixed(ui, COST, Align::Max, text(label, 11.0, palette.ink2));
+                }
+            });
+        });
+        for provider in &trend.providers {
+            let before = trend.previous.map(|_| provider.previous);
+            ui.horizontal(|ui| {
+                mark(ui, frame, provider.provider, 14.0);
+                ui.label(text(provider_label(provider.provider), 13.0, palette.ink));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    fixed(ui, COST, Align::Max, text(change(provider.cost, before), 12.0, palette.ink));
+                    let before = before.map_or_else(|| "—".to_owned(), format_cost);
+                    fixed(ui, COST, Align::Max, text(before, 12.0, palette.ink2));
+                    fixed(ui, COST, Align::Max, strong(format_cost(provider.cost), 13.0, palette.ink));
+                });
+            });
+        }
+    });
+}
+
+/// A column per `step` days, stacked by provider.
+fn trend_chart(ui: &mut Ui, palette: &Palette, trend: &Trend, step: usize) {
+    let count = trend.providers.first().map_or(0, |p| p.days.len().div_ceil(step));
+    let bars: Vec<Column> = (0..count)
+        .zip((0_i64..).step_by(step))
+        .map(|(index, offset)| {
+            let label = format_day(&trend.start.shift(offset).to_string());
+            let parts = trend.providers.iter().map(|p| {
+                let cost = p.days.chunks(step).nth(index).map_or(0.0, |days| days.iter().sum());
+                (provider_label(p.provider), cost, palette.ramp(p.provider)[2])
+            });
+            let parts: Vec<_> = parts.collect();
+            let total = format_cost(parts.iter().map(|(_, cost, _)| cost).sum());
+            let head = if step > 1 { format!("Week from {label} · {total}") } else { format!("{label} · {total}") };
+            stacked(label, head, &parts)
+        })
+        .collect();
+    let every = if step > 1 { 8 } else { (count / 4).max(1) };
+    let summary = format!("Estimated cost from {} to {}, {}", trend.start, trend.end, format_cost(trend.cost));
+    columns(ui, palette, 220.0, &bars, Some(every), &summary);
+}
+
+/// A chart column whose tip names each provider's part under `head`.
+fn stacked(label: String, mut tip: String, parts: &[(&str, f64, Color32)]) -> Column {
+    for (provider, cost, _) in parts.iter().filter(|(_, cost, _)| *cost > 0.0) {
+        let _ = write!(tip, "\n{provider} {}", format_cost(*cost));
+    }
+    Column { label, parts: parts.iter().map(|(_, cost, color)| (*cost, *color)).collect(), tip }
 }
 
 fn legend(ui: &mut Ui, palette: &Palette, state: &AppState) {
@@ -162,13 +279,10 @@ pub fn daily_chart(ui: &mut Ui, palette: &Palette, state: &AppState, days: usize
     let days: Vec<Column> = totals
         .iter()
         .map(|day| {
-            let parts: Vec<(f64, Color32)> =
-                series.iter().map(|(_, color, daily)| (on(daily, &day.date), *color)).collect();
-            let mut tip = format!("{} · {}", format_day(&day.date), day_cost_label(day));
-            for ((label, ..), (cost, _)) in series.iter().zip(&parts).filter(|(_, (cost, _))| *cost > 0.0) {
-                let _ = write!(tip, "\n{label} {}", format_cost(*cost));
-            }
-            Column { label: format_day(&day.date), parts, tip }
+            let parts: Vec<_> =
+                series.iter().map(|(label, color, daily)| (*label, on(daily, &day.date), *color)).collect();
+            let label = format_day(&day.date);
+            stacked(label.clone(), format!("{label} · {}", day_cost_label(day)), &parts)
         })
         .collect();
     let peak = totals.iter().max_by(|a, b| a.cost_usd.total_cmp(&b.cost_usd));

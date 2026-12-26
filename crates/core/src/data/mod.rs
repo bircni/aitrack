@@ -12,6 +12,7 @@ pub mod project_usage;
 pub mod sort;
 pub mod stale_sync;
 pub mod top_usage;
+pub mod trend;
 pub mod types;
 pub mod usage_data;
 pub mod usage_periods;
