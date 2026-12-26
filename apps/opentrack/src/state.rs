@@ -1,4 +1,4 @@
-//! What the popup and cache.json see; cache.json depends on the shapes that can be read back.
+//! What the UI and cache.json see; cache.json depends on the shapes that can be read back.
 
 use std::sync::Arc;
 

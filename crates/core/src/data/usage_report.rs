@@ -17,7 +17,7 @@ use crate::data::types::ProviderData;
 use crate::data::usage_data::{ZonedUsageData, ZonedUsageSource, provider_data_for_windows};
 use crate::data::usage_periods::{PeriodArgs, UsagePeriod, UsageWindow, all_time, locale_now_label};
 use crate::day::Day;
-use crate::display::format::fmt;
+use crate::display::format::fmt_count;
 use crate::pricing::model_pricing::ModelPricing;
 use crate::providers::{ordered_provider_keys, provider_label};
 use crate::time::{Clock, UNKNOWN_TIMEZONE, calendar_date_in_zone};
@@ -266,8 +266,7 @@ fn project_scope(
     }
     let unattributed = aggregate_projects(data, &filter_of(window)).unattributed.map_or(0, |u| u.tokens);
     if unattributed > 0 {
-        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
-        let tokens = fmt(unattributed as f64);
+        let tokens = fmt_count(unattributed);
         notes.push(format!(
             "{tokens} tokens in this window are not attributed to any project (synced before projects were recorded) and are not included."
         ));

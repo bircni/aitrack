@@ -1,4 +1,4 @@
-//! Usage for the popup, from the same report builder as `aitrack usage`, so the numbers match the CLI.
+//! Usage for opentrack, from the same report builder as `aitrack usage`, so the numbers match the CLI.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

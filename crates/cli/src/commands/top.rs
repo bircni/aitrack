@@ -8,7 +8,7 @@ use aitrack_core::data::top_usage::{
 };
 use aitrack_core::data::types::ProviderData;
 use aitrack_core::day::Day;
-use aitrack_core::display::format::{fmt, fmt_usd_cost, unpriced_footnote};
+use aitrack_core::display::format::{fmt_count, fmt_usd_cost, unpriced_footnote};
 use aitrack_core::display::model_names::display_model_name;
 use aitrack_core::display::style;
 use aitrack_core::display::terminal_table::{Align, Column, render_terminal_table};
@@ -125,7 +125,6 @@ struct View {
     unpriced: Vec<String>,
 }
 
-#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn render_top(core: &Core, args: &TopArgs, view: &View) {
     let window = args.window_description();
     let empty = view.items.is_empty().then(|| usage_empty_window_message(window.as_deref()));
@@ -169,7 +168,7 @@ fn render_top(core: &Core, args: &TopArgs, view: &View) {
                 (i + 1).to_string(),
                 item.label.clone(),
                 item.sub.clone(),
-                fmt(item.tokens as f64),
+                fmt_count(item.tokens),
                 item.cost.map_or_else(|| "—".to_owned(), fmt_usd_cost),
             ]
         })

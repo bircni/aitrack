@@ -141,6 +141,12 @@ pub fn paint_focus(ui: &Ui, palette: &Palette, response: &Response, rect: Rect, 
     }
 }
 
+/// The line between two rows.
+pub fn rule(ui: &mut Ui, palette: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, palette.rule));
+}
+
 /// One pressed option among a few. Measured first, so it takes only its
 /// own width in any layout direction.
 pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, palette: &Palette, value: &mut T, options: &[(T, &str)]) -> bool {

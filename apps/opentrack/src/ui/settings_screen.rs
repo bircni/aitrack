@@ -7,7 +7,7 @@ use super::icons::Glyph;
 use super::limits::mark;
 use super::pages::card;
 use super::theme::{Palette, bold};
-use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};
+use super::widgets::{IconButton, icon_button, link, paint_focus, rule, segmented, strong, switch, text};
 use super::window::Page;
 use super::{Action, Frame, Model, UpdateCheck, View, views};
 use crate::settings::{ALERT_THRESHOLDS, Settings};
@@ -23,11 +23,6 @@ pub fn group(ui: &mut Ui, palette: &Palette, title: &str, add: impl FnOnce(&mut 
         ui.add_space(8.0);
         add(ui);
     });
-}
-
-pub fn rule(ui: &mut Ui, palette: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, palette.rule));
 }
 
 /// One setting under a rule: its label over a `hint`, and `control` on the right; an error shows below.
@@ -218,9 +213,23 @@ fn parse_budget(input: &str) -> Result<Option<f64>, &'static str> {
     amount.map(Some).ok_or("Enter an amount such as 200")
 }
 
-fn budget_field() -> egui::Id {
-    egui::Id::unique("budget")
+/// A text field that saves when it is left; returns what was typed then, unless Escape dropped it.
+fn typed_field(ui: &mut Ui, label: &str, saved: String, draft: &mut Option<String>) -> Option<String> {
+    let mut buffer = draft.clone().unwrap_or(saved);
+    let edit = egui::TextEdit::singleline(&mut buffer).id(egui::Id::unique(label));
+    let response = ui.add(edit.hint_text("None").desired_width(150.0));
+    response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label));
+    if response.changed() {
+        *draft = Some(buffer);
+    }
+    if response.has_focus() {
+        return None;
+    }
+    // Not what was only shown: the saved value can load while the field has focus.
+    draft.take().filter(|_| !ui.input(|i| i.key_pressed(egui::Key::Escape)))
 }
+
+const BUDGET: &str = "Monthly budget in USD";
 
 fn budget(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
@@ -231,21 +240,9 @@ fn budget(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>
             hint.as_deref().unwrap_or("Every machine and provider, the same as aitrack config set budget.monthly");
         let typed = view.budget.as_deref().and_then(|typed| parse_budget(typed).err());
         let error = typed.or(model.state.budget_error.as_deref());
-        line(ui, &palette, "Monthly budget in USD", Some(hint), error, |ui| {
-            let shown = || saved.map_or_else(String::new, |amount| amount.to_string());
-            let mut buffer = view.budget.clone().unwrap_or_else(shown);
-            let edit = egui::TextEdit::singleline(&mut buffer).id(budget_field());
-            let response = ui.add(edit.hint_text("None").desired_width(150.0));
-            response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Monthly budget in USD"));
-            if response.changed() {
-                view.budget = Some(buffer);
-            }
-            if response.has_focus() {
-                return;
-            }
-            // Only what was typed is saved: the budget can load while the field has focus.
-            if let Some(typed) = view.budget.take()
-                && !ui.input(|i| i.key_pressed(egui::Key::Escape))
+        line(ui, &palette, BUDGET, Some(hint), error, |ui| {
+            let shown = saved.map_or_else(String::new, |amount| amount.to_string());
+            if let Some(typed) = typed_field(ui, BUDGET, shown, &mut view.budget)
                 && let Ok(entered) = parse_budget(&typed)
                 && entered != saved
             {
@@ -316,17 +313,10 @@ fn general(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
         });
         let mut submitted = None;
         line(ui, &palette, "Shortcut", Some("For example CommandOrControl+Shift+O"), shortcut_error, |ui| {
-            let buffer = view.shortcut.get_or_insert_with(|| settings.global_shortcut.clone());
-            let response = ui.add(egui::TextEdit::singleline(buffer).hint_text("None").desired_width(150.0));
-            if response.lost_focus() && *buffer != settings.global_shortcut {
-                submitted = Some(buffer.trim().to_owned());
-            }
-            if !response.has_focus() {
-                view.shortcut = None;
-            }
+            submitted = typed_field(ui, "Shortcut", settings.global_shortcut.clone(), &mut view.shortcut);
         });
         if let Some(value) = submitted {
-            frame.patch(settings, |s| s.global_shortcut = value);
+            frame.patch(settings, |s| value.trim().clone_into(&mut s.global_shortcut));
         }
     });
 }
@@ -443,7 +433,7 @@ mod tests {
             };
             let mut output = ctx.run_ui(RawInput { events, ..RawInput::default() }, |ui| {
                 if index == 0 {
-                    ui.memory_mut(|memory| memory.request_focus(budget_field()));
+                    ui.memory_mut(|memory| memory.request_focus(egui::Id::unique(BUDGET)));
                 }
                 let palette = Palette::for_dark(false);
                 let mut frame = Frame { palette, marks: &marks, actions: Vec::new() };

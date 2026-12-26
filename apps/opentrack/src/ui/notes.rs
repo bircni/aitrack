@@ -2,7 +2,8 @@
 
 use eframe::egui::{self, Ui};
 
-use super::settings_screen::{group, rule};
+use super::settings_screen::group;
+use super::widgets::rule;
 use super::widgets::{link, text};
 use super::{Action, Frame};
 use crate::whats_new::current;

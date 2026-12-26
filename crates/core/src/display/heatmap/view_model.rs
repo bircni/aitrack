@@ -6,7 +6,7 @@ use super::provider_stats::provider_stats;
 use super::stats::{compute_model_stats, format_month_label, format_peak_date};
 use crate::data::types::DayMap;
 use crate::day::Day;
-use crate::display::format::{days_label, fmt, fmt_usd_cost};
+use crate::display::format::{days_label, fmt_count, fmt_usd_cost};
 use crate::display::model_names::display_model_name;
 use crate::providers::{cost_column_label, provider_label};
 
@@ -26,11 +26,6 @@ pub struct ProviderSectionViewModel {
     pub max_tokens: u64,
     pub header_stats: Vec<StatCell>,
     pub bottom_stats: Vec<StatCell>,
-}
-
-#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
-fn tokens(n: u64) -> String {
-    fmt(n as f64)
 }
 
 fn cell(label: &str, value: String, sub: Option<String>) -> StatCell {
@@ -57,7 +52,7 @@ pub fn build_provider_section_view_model(
     };
     let models = compute_model_stats(days_map, today);
     let top = |t: Option<&super::stats::ModelTop>| {
-        (t.map_or_else(|| "—".to_owned(), |t| display_model_name(&t.model, false)), t.map(|t| tokens(t.tokens)))
+        (t.map_or_else(|| "—".to_owned(), |t| display_model_name(&t.model, false)), t.map(|t| fmt_count(t.tokens)))
     };
     let (all_value, all_sub) = top(models.top_all_time.as_ref());
     let (recent_value, recent_sub) = top(models.top_recent.as_ref());
@@ -67,9 +62,9 @@ pub fn build_provider_section_view_model(
         name: provider_label(key).to_owned(),
         max_tokens,
         header_stats: vec![
-            cell("INPUT TOKENS", tokens(stats.input_tokens), None),
-            cell("OUTPUT TOKENS", tokens(stats.output_tokens), None),
-            cell("TOTAL TOKENS", tokens(stats.total_tokens), None),
+            cell("INPUT TOKENS", fmt_count(stats.input_tokens), None),
+            cell("OUTPUT TOKENS", fmt_count(stats.output_tokens), None),
+            cell("TOTAL TOKENS", fmt_count(stats.total_tokens), None),
             cell(
                 &cost_column_label(key, true),
                 if stats.has_cost { fmt_usd_cost(stats.cost_usd) } else { "—".to_owned() },
@@ -82,12 +77,12 @@ pub fn build_provider_section_view_model(
             cell(
                 "PEAK DAY",
                 peak.map_or_else(|| "—".to_owned(), |p| format_peak_date(p.date)),
-                peak.map(|p| tokens(p.tokens)),
+                peak.map(|p| fmt_count(p.tokens)),
             ),
             cell(
                 "PEAK MONTH",
                 month.map_or_else(|| "—".to_owned(), |m| format_month_label(&m.month)),
-                month.map(|m| tokens(m.tokens)),
+                month.map(|m| fmt_count(m.tokens)),
             ),
             cell("CURRENT STREAK", days_label(stats.current_streak), None),
             cell("LONGEST STREAK", days_label(stats.longest_streak), None),
