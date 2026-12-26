@@ -14,8 +14,8 @@ use super::charts::{Column, columns, heatmap};
 use super::format::{
     Availability, INIT_HINT, Period, ShareBasis, Spend, by_cost_then_tokens, combined_daily, cost_or_tokens,
     day_cost_label, empty_usage_guidance, format_cost, format_day, format_duration, format_percent, format_tokens,
-    partial_note, period_projects, period_usage, spend_figure, spend_label, total_spend, usage_availability,
-    usage_grid, usage_note,
+    partial_cost, partial_note, period_projects, period_usage, spend_figure, spend_label, total_spend,
+    usage_availability, usage_grid, usage_note,
 };
 use super::icons::{Glyph, paint_glyph};
 use super::limits::{mark, provider_limits};
@@ -183,8 +183,8 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
             let below = trend.previous.map_or_else(
                 || "Not enough history to compare".to_owned(),
                 |before| {
-                    let partial = if trend.providers.iter().any(|p| p.previous_partial) { "partial " } else { "" };
-                    format!("{} from {partial}{}", change(trend.cost, Some(before)), format_cost(before))
+                    let from = partial_cost(before, trend.previous_partial);
+                    format!("{} from {from}", change(trend.cost, Some(before)))
                 },
             );
             let label = format!("Last {span}");
@@ -216,8 +216,8 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
         ui.horizontal(|ui| {
             ui.label(strong("By provider", 13.0, palette.ink));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for label in ["Change", "Before", "Est. cost"] {
-                    fixed(ui, COST, Align::Max, text(label, 11.0, palette.ink2));
+                for (label, width) in [("Change", CHANGE), ("Before", PARTIAL_COST), ("Est. cost", PARTIAL_COST)] {
+                    fixed(ui, width, Align::Max, text(label, 11.0, palette.ink2));
                 }
             });
         });
@@ -227,12 +227,16 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
                 mark(ui, frame, provider.provider, 14.0);
                 ui.label(text(provider_label(provider.provider), 13.0, palette.ink));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    fixed(ui, COST, Align::Max, text(change(provider.cost, before), 12.0, palette.ink));
-                    let partial = if provider.previous_partial { "partial " } else { "" };
+                    fixed(ui, CHANGE, Align::Max, text(change(provider.cost, before), 12.0, palette.ink));
                     let before =
-                        before.map_or_else(|| "—".to_owned(), |cost| format!("{partial}{}", format_cost(cost)));
-                    fixed(ui, COST, Align::Max, text(before, 12.0, palette.ink2));
-                    fixed(ui, COST, Align::Max, strong(format_cost(provider.cost), 13.0, palette.ink));
+                        before.map_or_else(|| "—".to_owned(), |cost| partial_cost(cost, provider.previous_partial));
+                    fixed(ui, PARTIAL_COST, Align::Max, text(before, 12.0, palette.ink2));
+                    fixed(
+                        ui,
+                        PARTIAL_COST,
+                        Align::Max,
+                        strong(partial_cost(provider.cost, provider.partial), 13.0, palette.ink),
+                    );
                 });
             });
         }
@@ -351,6 +355,8 @@ fn bar_width(ui: &Ui) -> f32 {
 const SHARE: f32 = 48.0;
 const TOKENS: f32 = 76.0;
 const COST: f32 = 104.0;
+const CHANGE: f32 = 64.0;
+const PARTIAL_COST: f32 = 128.0;
 
 fn table_head(ui: &mut Ui, palette: &Palette, what: &str, basis: &ShareBasis) {
     let bar = bar_width(ui);

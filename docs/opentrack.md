@@ -77,8 +77,8 @@ The popup opens next to the tray, takes the height of what it shows and hides wh
 elsewhere. **Keep open** in Settings turns it into a window that stays open and keeps the place you
 drag it to by its footer. The footer's compact button switches to the
 **compact view**: one line per enabled provider with its session limit, and the limit that needs
-attention when there is one. Closing the window
-hides it; quit from the tray menu or the Quit button in Settings. Escape hides the popup, but not one
+attention when there is one. Closing it hides
+it; quit from the tray menu or the Quit button in Settings. Escape hides the popup, but not one
 kept open. Settings and What's new open in the dashboard window. Starting opentrack while it is running
 opens the running one's dashboard window, or its Settings with `opentrack --settings`.
 
@@ -149,7 +149,7 @@ the download must carry a signature from the release key or it is refused. On Li
 the AppImage updates itself; a `.deb` install is told of the new version without that action. A release withdrawn
 after being offered stops being offered at the next check. Development builds never check.
 
-The first time a version starts, after an update or a first install, the dashboard shows a
+The first time a version starts, after an update or a first install, opentrack shows a
 banner the next time you open it: **Updated to 6.0.0** (or **opentrack 6.0.0** on a first install)
 with **What's new** and a close button. What's new lists that version's changes to opentrack,
 taken from the changelog built into the app, so nothing is fetched: its features, fixes and

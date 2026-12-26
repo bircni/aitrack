@@ -16,12 +16,12 @@ use crate::logs::LogOutput;
 
 /// Each provider's usage page, by provider key.
 #[expect(clippy::expect_used, reason = "the bundled dashboard list is fixed at build time and tested")]
-static DASHBOARDS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+static PROVIDER_PAGES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../provider-dashboards.json")).expect("provider-dashboards.json")
 });
 
 pub fn open_provider_page(provider: &str) -> Result<(), String> {
-    let url = DASHBOARDS.get(provider).ok_or_else(|| format!("No dashboard for {provider}"))?;
+    let url = PROVIDER_PAGES.get(provider).ok_or_else(|| format!("No dashboard for {provider}"))?;
     open::that_detached(url).map_err(|error| error.to_string())
 }
 
@@ -124,12 +124,12 @@ fn autostart(enabled: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::DASHBOARDS;
+    use super::PROVIDER_PAGES;
 
     #[test]
     fn every_provider_has_a_dashboard() {
         for provider in ["claude_code", "codex"] {
-            assert!(DASHBOARDS.contains_key(provider), "{provider}");
+            assert!(PROVIDER_PAGES.contains_key(provider), "{provider}");
         }
     }
 }

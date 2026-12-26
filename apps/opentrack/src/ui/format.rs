@@ -185,6 +185,11 @@ pub const fn partial_note(partial: bool) -> &'static str {
     if partial { "partial · " } else { "" }
 }
 
+/// A cost, marked when it misses some unpriced usage.
+pub fn partial_cost(cost: f64, partial: bool) -> String {
+    format!("{}{}", if partial { "partial " } else { "" }, format_cost(cost))
+}
+
 /// A period's cost, and the line under it.
 pub fn spend_figure(spend: &Spend) -> (String, String) {
     let cost = if is_priced(spend) { format_cost(spend.cost_usd) } else { "—".into() };
@@ -260,9 +265,6 @@ pub fn day_cost_label(day: &DailyUsage) -> String {
         "Not priced".into()
     }
 }
-
-/// How many weeks the usage grid shows, newest last: every day of the past year in whole weeks.
-pub const YEAR_WEEKS: usize = 53;
 
 /// The columns a month's name covers.
 const MONTH_LABEL: usize = 3;
@@ -474,7 +476,7 @@ pub fn format_limit_value(window: &QuotaWindow, left: bool) -> String {
 pub enum ProblemAction {
     Retry,
     /// A retry could not help; the provider's site still shows the limits.
-    Dashboard,
+    ProviderPage,
 }
 
 pub fn problem_line(error: &QuotaError, now: f64, retry_at: Option<f64>) -> (String, ProblemAction) {
@@ -486,7 +488,7 @@ pub fn problem_line(error: &QuotaError, now: f64, retry_at: Option<f64>) -> (Str
             |at| {
                 (
                     format!("Rate limited by the provider, retrying in {}", format_duration(at - now)),
-                    ProblemAction::Dashboard,
+                    ProblemAction::ProviderPage,
                 )
             },
         ),
@@ -832,7 +834,7 @@ mod tests {
         );
         assert_eq!(
             line(QuotaErrorKind::RateLimited, "x", Some(now + 3_120_000.0)),
-            ("Rate limited by the provider, retrying in 52m".into(), ProblemAction::Dashboard)
+            ("Rate limited by the provider, retrying in 52m".into(), ProblemAction::ProviderPage)
         );
         assert_eq!(line(QuotaErrorKind::RateLimited, "x", Some(now - 1.0)).1, ProblemAction::Retry);
         assert_eq!(line(QuotaErrorKind::Network, "x", None).0, "Could not reach the service");

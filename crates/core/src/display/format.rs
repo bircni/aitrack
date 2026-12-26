@@ -21,15 +21,8 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
 /// away from zero, so $1.005 reads $1.01.
 #[must_use]
 pub fn en_us_2dp(x: f64) -> String {
-    if x == 0.0 {
-        return "0.00".to_owned();
-    }
-    let (digits, point) = shortest_digits(x.abs());
-    let (int, frac) = match usize::try_from(point) {
-        Ok(point) if point >= digits.len() => (format!("{digits}{}", "0".repeat(point - digits.len())), String::new()),
-        Ok(point) => (digits[..point].to_owned(), digits[point..].to_owned()),
-        Err(_) => ("0".to_owned(), format!("{}{digits}", "0".repeat(point.unsigned_abs() as usize))),
-    };
+    let shortest = x.abs().to_string();
+    let (int, frac) = shortest.split_once('.').unwrap_or((&shortest, ""));
     let frac = format!("{frac}000");
     let mut kept = format!("{int}{}", &frac[..2]).into_bytes();
     if frac.as_bytes()[2] >= b'5' {
@@ -40,30 +33,6 @@ pub fn en_us_2dp(x: f64) -> String {
     let int = int.trim_start_matches('0');
     let sign = if x < 0.0 { "-" } else { "" };
     format!("{sign}{}.{cents}", group_thousands(if int.is_empty() { "0" } else { int }))
-}
-
-/// The significant digits of `x` and the position of the decimal point relative to them.
-fn shortest_digits(x: f64) -> (String, i32) {
-    let mut buffer = ryu::Buffer::new();
-    let text = buffer.format_finite(x);
-    let (mantissa, exponent) = text.split_once('e').unwrap_or((text, "0"));
-    let (int, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    let all = format!("{int}{frac}");
-    let trimmed = all.trim_start_matches('0');
-    let leading_zeros = count(&all) - count(trimmed);
-    let point = count(int) + exponent_value(exponent) - leading_zeros;
-    (trimmed.trim_end_matches('0').to_owned(), point)
-}
-
-/// The length of one of ryu's at most 17-digit strings.
-fn count(digits: &str) -> i32 {
-    digits.bytes().fold(0, |n, _| n + 1)
-}
-
-/// ryu's exponent: an optional minus and decimal digits.
-fn exponent_value(text: &str) -> i32 {
-    let (sign, digits) = text.strip_prefix('-').map_or((1, text), |digits| (-1, digits));
-    sign * digits.bytes().fold(0, |n, b| n * 10 + i32::from(b.wrapping_sub(b'0')))
 }
 
 /// Adds one to a decimal digit string, growing it on a carry out of the top digit.
@@ -116,6 +85,12 @@ pub fn fmt(n: f64) -> String {
     } else {
         n.to_string()
     }
+}
+
+/// `1 day`, `2 days`.
+#[must_use]
+pub fn days_label(days: u64) -> String {
+    if days == 1 { "1 day".to_owned() } else { format!("{days} days") }
 }
 
 /// A token count on the K/M/B scale.

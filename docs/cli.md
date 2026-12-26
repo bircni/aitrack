@@ -249,7 +249,7 @@ The same repository in another form counts as a match: `.git`, a trailing slash,
 
 ### Compacting old history
 
-`aitrack config set compactAfterDays 365` (a positive whole number, digits only; `off` clears it) shrinks long-lived repos. When `sync` or `recompute-costs` writes this machine's file, each day older than that many local calendar days keeps its per-provider totals (tokens and cost) but loses its per-model breakdown, which is replaced by a single `(compacted)` entry mirroring the totals. Report totals and costs for those days do not change, and older aitrack versions still read the file.
+`aitrack config set compactAfterDays 365` (a positive whole number, digits only; `off` clears it) shrinks long-lived repos. When `sync` or `recompute-costs` writes this machine's file, each day older than that many local calendar days keeps its per-provider totals (tokens and cost) but loses its per-model breakdown, which is replaced by a single `(compacted)` entry mirroring the totals. Report totals and costs for those days do not change.
 
 A compacted day keeps its `byProject` map (it is small, and not part of the totals consistency rules), so project history survives compaction. The tradeoff is that per-model history for old days is gone: model tables show those days as `(compacted)`, and `recompute-costs` cannot reprice them and leaves the stored cost as it is. It is irreversible once pushed, because earlier commits are the only copy of the detail and the local logs are not used to restore a compacted day whose totals have not changed. Only this machine's file is compacted; other machines compact their own.
 

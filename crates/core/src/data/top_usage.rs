@@ -83,7 +83,7 @@ pub fn top_days(data: &ProviderData, limit: usize, sort: TopSort, filter: &DateF
                 by_provider: IndexMap::new(),
                 unpriced_models: Vec::new(),
             });
-            let tokens = day.counts.input_tokens + day.counts.output_tokens;
+            let tokens = day.counts.tokens();
             accumulator.tokens += tokens;
             *accumulator.by_provider.entry(provider.clone()).or_default() += tokens;
             for (model, counts) in &day.by_model {

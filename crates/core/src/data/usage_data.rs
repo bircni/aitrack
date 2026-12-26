@@ -36,7 +36,7 @@ pub fn merge_provider_day(
         let cost = resolve_model_cost(pricing, provider, model, counts, date_text.as_deref(), PriceMode::Merge, None);
         // A stored partial cost keeps its flag; a fresh estimate prices every token.
         let unpriced = match cost {
-            None => counts.input_tokens + counts.output_tokens > 0,
+            None => counts.tokens() > 0,
             Some(_) => counts.cost_usd.is_some() && counts.has_unpriced_tokens == Some(true),
         };
         let row = rec.by_model.entry(model.clone()).or_default();
@@ -126,8 +126,7 @@ pub fn machine_usage_totals(pricing: &ModelPricing, machine: &MachineFile) -> Ma
     overlay_days(pricing, &mut data, &machine.days);
     let merged = merge_all_day_maps(data.values());
     let totals = sum_day_map(&merged);
-    let mut active: Vec<Day> =
-        merged.iter().filter(|(_, d)| d.counts.input_tokens + d.counts.output_tokens > 0).map(|(d, _)| *d).collect();
+    let mut active: Vec<Day> = merged.iter().filter(|(_, d)| d.counts.tokens() > 0).map(|(d, _)| *d).collect();
     active.sort();
     MachineUsageTotals {
         input_tokens: totals.input_tokens,

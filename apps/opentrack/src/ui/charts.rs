@@ -2,8 +2,9 @@
 
 use eframe::egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
-use super::format::{UsageGrid, YEAR_WEEKS, day_cost_label, format_cost, format_day};
+use super::format::{UsageGrid, day_cost_label, format_cost, format_day};
 use super::theme::Palette;
+use crate::usage::YEAR_WEEKS;
 
 /// One column: its day, its parts from the baseline up, and what hovering says.
 pub struct Column {
@@ -106,7 +107,7 @@ pub fn heatmap(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
     const GAP: f32 = 2.0;
     #[expect(clippy::cast_precision_loss, reason = "a few dozen columns and rows")]
     let at = |index: usize, cell: f32| index as f32 * (cell + GAP);
-    let columns = grid.cells.last().map_or(1, |cell| cell.column + 1).max(YEAR_WEEKS);
+    let columns = grid.cells.last().map_or(1, |cell| cell.column + 1).max(usize::from(YEAR_WEEKS));
     #[expect(clippy::cast_precision_loss, reason = "a few dozen columns")]
     let cell = (ui.available_width() - LABELS - GAP * (columns - 1) as f32) / columns as f32;
     let size = Vec2::new(ui.available_width(), MONTHS + at(7, cell) - GAP);

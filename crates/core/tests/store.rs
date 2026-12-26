@@ -99,7 +99,7 @@ impl ProjectResolver for NoRemotes {
 }
 
 #[test]
-fn the_writer_builds_the_bytes_recorded() {
+fn the_writer_builds_the_recorded_files() {
     let expected = expected();
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/readers/corpus");
     let clock = Clock::in_zone("UTC").unwrap();

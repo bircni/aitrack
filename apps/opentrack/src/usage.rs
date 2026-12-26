@@ -34,8 +34,8 @@ use crate::state::{
 /// What the daily charts and the machine strips show.
 const TREND_DAYS: i64 = 30;
 
-/// The window's activity grid: 53 whole weeks.
-const YEAR_DAYS: i64 = 371;
+/// The window's activity grid: every day of the past year in whole weeks.
+pub const YEAR_WEEKS: u16 = 53;
 
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -219,7 +219,7 @@ impl LoadedUsage {
 
     /// Cost per day over the past year, every provider summed.
     pub fn year(&self) -> Vec<DailyUsage> {
-        daily(&merge_all_day_maps(self.data.provider_data.values()), &self.dates(YEAR_DAYS))
+        daily(&merge_all_day_maps(self.data.provider_data.values()), &self.dates(i64::from(YEAR_WEEKS) * 7))
     }
 
     pub fn trend(&self, days: i64) -> Trend {

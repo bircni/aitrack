@@ -66,7 +66,7 @@ pub fn provider_limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, pr
                         frame.act(Action::Refresh);
                     }
                 }
-                ProblemAction::Dashboard => {
+                ProblemAction::ProviderPage => {
                     if link(ui, &palette, "Open usage page", true).clicked() {
                         frame.act(Action::OpenProviderPage(provider.key.clone()));
                     }

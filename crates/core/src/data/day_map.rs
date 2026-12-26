@@ -36,7 +36,7 @@ pub fn add_token_counts(dest: &mut TokenCounts, source: &TokenCounts) {
 #[must_use]
 pub fn flag_unpriced(counts: &TokenCounts) -> TokenCounts {
     let mut counts = counts.clone();
-    if counts.cost_usd.is_none() && counts.input_tokens + counts.output_tokens > 0 {
+    if counts.cost_usd.is_none() && counts.tokens() > 0 {
         counts.has_unpriced_tokens = Some(true);
     }
     counts

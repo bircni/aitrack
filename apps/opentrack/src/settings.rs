@@ -2,8 +2,8 @@ use std::path::Path;
 
 use aitrack_core::json;
 use aitrack_core::providers::{PROVIDERS, provider_label};
-use aitrack_core::time::iso_millis;
-use jiff::{SignedDuration, Timestamp};
+use aitrack_core::time::{dated_after, iso_millis};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -207,9 +207,7 @@ impl Settings {
         self.shared_at = if !self.sync {
             None
         } else if previous.sync && self.shared() != previous.shared() {
-            let after =
-                |at: Timestamp| at.checked_add(SignedDuration::from_millis(1)).map_or(now, |after| now.max(after));
-            previous.shared_time().map(|at| iso_millis(after(at)))
+            previous.shared_time().map(|at| iso_millis(dated_after(at, now)))
         } else {
             previous.shared_at.clone()
         };

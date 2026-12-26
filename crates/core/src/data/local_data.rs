@@ -68,10 +68,6 @@ pub fn machine_has_data(machine: &MachineFile) -> bool {
     !machine.days.is_empty()
 }
 
-const fn day_tokens(day: &ProviderDay) -> u64 {
-    day.totals.input_tokens + day.totals.output_tokens
-}
-
 /// How many persisted provider-days a fresh read still covers with fewer tokens, so would not replace.
 #[must_use]
 pub fn ratcheted_provider_days(persisted: Option<&MachineDays>, fresh: &MachineDays) -> usize {
@@ -83,7 +79,7 @@ pub fn ratcheted_provider_days(persisted: Option<&MachineDays>, fresh: &MachineD
                 fresh
                     .get(*date)
                     .and_then(|f| f.get(*key))
-                    .is_some_and(|fresh_day| day_tokens(fresh_day) < day_tokens(day))
+                    .is_some_and(|fresh_day| fresh_day.totals.tokens() < day.totals.tokens())
             })
             .count()
     })
@@ -105,12 +101,12 @@ pub fn merge_persisted_days(persisted: Option<&MachineDays>, fresh: &MachineDays
             let persisted_day = providers.get(key);
             // An equal day keeps its compacted form, so fresh logs do not undo it on every sync.
             let unchanged_compacted =
-                persisted_day.is_some_and(|p| is_compacted_day(p) && day_tokens(fresh_day) == day_tokens(p));
+                persisted_day.is_some_and(|p| is_compacted_day(p) && fresh_day.totals.tokens() == p.totals.tokens());
             match persisted_day {
                 None => {
                     providers.insert(key.clone(), fresh_day.clone());
                 }
-                Some(p) if day_tokens(fresh_day) >= day_tokens(p) && !unchanged_compacted => {
+                Some(p) if fresh_day.totals.tokens() >= p.totals.tokens() && !unchanged_compacted => {
                     providers.insert(key.clone(), fresh_day.clone());
                 }
                 Some(p) if unchanged_compacted && p.by_project.is_none() && fresh_day.by_project.is_some() => {
@@ -143,7 +139,7 @@ fn tokens_in_range(days: &MachineDays, provider: &str, dates: &[Day], from: Day,
         .iter()
         .filter(|date| **date >= from && **date <= to)
         .filter_map(|date| days.get(date).and_then(|p| p.get(provider)))
-        .map(day_tokens)
+        .map(|day| day.totals.tokens())
         .sum()
 }
 

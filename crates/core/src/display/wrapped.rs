@@ -1,6 +1,6 @@
 //! `aitrack wrapped` in the terminal.
 
-use super::format::{fmt_count, fmt_usd_cost, pad, to_fixed};
+use super::format::{days_label, fmt_count, fmt_usd_cost, pad, to_fixed};
 use super::heatmap::stats::{format_month_label, format_peak_date};
 use super::style::{BOLD, BOLD_CYAN, CYAN, DIM};
 use crate::data::wrapped::{Amount, Named, Wrapped};
@@ -28,11 +28,6 @@ pub fn growth_label(recap: &Wrapped) -> Option<String> {
     } else {
         format!("{percent}% {} than {days}{year}", if growth > 0.0 { "more" } else { "less" })
     })
-}
-
-#[must_use]
-pub fn days_label(days: u64) -> String {
-    if days == 1 { "1 day".to_owned() } else { format!("{days} days") }
 }
 
 #[expect(

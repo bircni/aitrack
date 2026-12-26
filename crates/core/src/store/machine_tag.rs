@@ -1,7 +1,5 @@
 //! Labels a machine, from any machine that has the data repo.
 
-use jiff::ToSpan;
-
 use super::encryption::encryption_passphrase;
 use super::machine_files::{machine_file_path, write_machine_file};
 use super::validate::{ValidationOptions, check_raw_machine_file};
@@ -12,6 +10,7 @@ use crate::data::types::{MachineFile, MachineTag};
 use crate::error::{Error, Result};
 use crate::git::{Git, RepoGuard, commit_and_push, pull, push_pending_commits};
 use crate::sync::{read_machine_file_raw, refusal_message};
+use crate::time::dated_after;
 
 pub const MAX_TAG_CHARS: usize = 24;
 
@@ -68,9 +67,8 @@ pub fn set_machine_tag(
         push_pending_commits(core, guard, git)?; // An earlier try can have failed to push this very tag.
         return Ok(());
     }
-    // Later than the one it replaces, even when that machine's clock runs ahead.
-    let after = held.and_then(|tag| tag.updated_at.checked_add(1.millisecond()).ok());
-    let updated_at = after.map_or_else(|| core.clock.now(), |after| after.max(core.clock.now()));
+    let now = core.clock.now();
+    let updated_at = held.map_or(now, |tag| dated_after(tag.updated_at, now));
     let tagged = MachineFile {
         schema_version: machine.schema_version.max(TAG_SCHEMA_VERSION),
         machine_tag: Some(MachineTag { name, updated_at }),

@@ -35,8 +35,8 @@ local logs                                  other machines
   repository at once). Day entries carry an optional `byProject` map, written to machine files
   without a schema bump. Working directories of work without a remote stay local, for `usage --dir`
   on this machine. See [Usage by project](cli.md#usage-by-project).
-- **Pricing** is applied while reading and again by `recompute-costs`. Stored costs are kept as
-  written until repriced. The tables, the catalog snapshot and the rate lookup are the published
+- **Pricing** is applied while reading and again by `recompute-costs`. Stored model costs are
+  kept as written until repriced; a day's total is their sum. The tables, the catalog snapshot and the rate lookup are the published
   `aitrack-pricing` crate; the store that downloads and caches the pack stays in `aitrack-core`.
 - **`usage_data`** merges this machine's fresh logs over its synced file and the other machines'
   files. Reports are built from that one merged set, so the CLI and the desktop app show the same
