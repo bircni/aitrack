@@ -84,6 +84,9 @@ impl Window {
                 .with_transparent(false) // Or eframe takes the popup's, and the title bar is see-through.
                 .with_min_inner_size(MIN_SIZE)
                 .with_inner_size(placement.map_or(SIZE, |p| Vec2::new(p.width, p.height).max(MIN_SIZE)));
+            if let Some(icon) = platform::icon() {
+                builder = builder.with_icon(icon);
+            }
             let scale = ctx.input(|i| i.viewport().native_pixels_per_point).unwrap_or(1.0);
             if let Some(at) = placement.filter(|p| p.is_reachable(scale)) {
                 builder = builder.with_position(Pos2::new(at.x, at.y));

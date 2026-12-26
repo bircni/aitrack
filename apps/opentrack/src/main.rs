@@ -82,7 +82,7 @@ fn main() -> eframe::Result {
     let background = Background::open(&dir);
     background.log().event(Level::Info, &logs::start_line(&dir));
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: egui::ViewportBuilder { icon: platform::icon().map(std::sync::Arc::new), ..Default::default() }
             .with_title("opentrack")
             .with_inner_size([ui::WIDTH, ui::INITIAL_HEIGHT])
             .with_resizable(false)
