@@ -259,7 +259,7 @@ const USAGE: &str = "Usage: cargo xtask <command>
 /// Runs a step with the terminal attached, so its output and colours show as it goes.
 fn step(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<()> {
     let mut command = std::process::Command::new(program);
-    command.args(args).current_dir(cwd.unwrap_or(&root()));
+    command.args(args).current_dir(cwd.map_or_else(root, Path::to_path_buf));
     let status = command.status().map_err(|e| format!("{program}: {e}"))?;
     if status.success() { Ok(()) } else { Err(format!("{program} {} failed", args.join(" "))) }
 }

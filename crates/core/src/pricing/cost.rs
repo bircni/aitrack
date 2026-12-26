@@ -148,7 +148,7 @@ pub fn estimate_codex_cost(
     let cached = cached.min(input) as f64;
     let cache_read = p
         .cache_read_per_million
-        .map_or_else(|| cached * p.input_per_million * CACHE_READ_RATE_MULTIPLIER, |rate| cached * rate);
+        .map_or(cached * p.input_per_million * CACHE_READ_RATE_MULTIPLIER, |rate| cached * rate);
     Some((fresh * p.input_per_million + cache_read + output as f64 * p.output_per_million) / 1_000_000.0)
 }
 
