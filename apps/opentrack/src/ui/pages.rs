@@ -91,6 +91,15 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
         return;
     }
     split(ui, Period::ALL.len(), |ui, index| tile(ui, &palette, state, Period::ALL[index]));
+    if state.budget.is_some() && state.month.is_some() {
+        card(ui, &palette, |ui| {
+            views::budget(ui, &palette, state);
+            let every = (!view.tags.is_empty()).then(|| "Covers every machine, whatever the tag".to_owned());
+            for line in every.into_iter().chain(views::budget_gap(model.settings)) {
+                ui.add(egui::Label::new(text(line, 11.0, palette.ink2)).truncate());
+            }
+        });
+    }
     for pair in state.providers.chunks(2) {
         split(ui, pair.len(), |ui, index| card(ui, &palette, |ui| provider_limits(ui, model, frame, &pair[index])));
     }

@@ -1,17 +1,19 @@
 //! What the pages about usage share: streaks, a machine's row, and the inside of an opened row.
 
+use aitrack_core::data::budget::{BudgetLevel, budget_status};
 use eframe::egui::{
     self, Align, CornerRadius, Frame as EguiFrame, Layout, Margin, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo,
 };
 
 use super::format::{
     Period, Spend, UsageGrid, by_cost_then_tokens, combined_daily, day_cost_label, format_cost, format_day,
-    intensity_level, period_usage, spend_reading, sync_status, total_spend, zone_clock,
+    format_percent, intensity_level, period_usage, spend_reading, sync_status, total_spend, zone_clock,
 };
 use super::limits::mark;
 use super::theme::Palette;
-use super::widgets::{spread, strong, text};
+use super::widgets::{bar, spread, strong, text};
 use super::{Frame, Model};
+use crate::settings::Settings;
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
 
 /// The figures `aitrack show` prints under its heatmap, for the weeks shown here.
@@ -38,6 +40,39 @@ pub fn stats(ui: &mut Ui, palette: &Palette, grid: &UsageGrid) {
             }
         }
     });
+}
+
+/// The month's spend against the budget, if there is one.
+pub fn budget(ui: &mut Ui, palette: &Palette, state: &AppState) {
+    let Some(month) = state.month else { return };
+    let Some(status) = state.budget.and_then(|budget| budget_status(month.spent, budget)) else { return };
+    let (fill, ink) = match status.level {
+        BudgetLevel::Ok => (palette.meter, palette.ink2),
+        BudgetLevel::Warn => (palette.warn, palette.warn_text),
+        BudgetLevel::Over => (palette.crit, palette.crit_text),
+    };
+    let partial = if month.partial { "partial · " } else { "" };
+    let reading = if status.level == BudgetLevel::Over {
+        format!("{partial}{} over", format_cost(status.over_usd))
+    } else {
+        format!("{partial}{} spent", format_percent(status.ratio))
+    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 5.0;
+        let of = format!("{} of {}", format_cost(status.spent_usd), format_cost(status.budget_usd));
+        spread(ui, text("Budget this month", 12.0, palette.ink), strong(of, 12.0, palette.ink));
+        #[expect(clippy::cast_possible_truncation, reason = "a share of the budget, drawn in f32")]
+        let share = status.ratio as f32;
+        bar(ui, palette, 5.0, [(share, fill)], None);
+        let forecast = month.forecast.map_or_else(String::new, |cost| format!("forecast {}", format_cost(cost)));
+        spread(ui, text(reading, 11.0, ink), text(forecast, 11.0, palette.ink2));
+    });
+}
+
+/// The providers turned off, whose cost the budget misses.
+pub fn budget_gap(settings: &Settings) -> Option<String> {
+    let off: Vec<&str> = settings.providers.iter().filter(|p| !p.enabled).map(|p| p.label.as_str()).collect();
+    (!off.is_empty()).then(|| format!("Without what is turned off: {}", off.join(", ")))
 }
 
 pub fn span(period: Period) -> String {
