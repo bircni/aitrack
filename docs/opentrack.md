@@ -52,7 +52,10 @@ the details.
     them and pushed to the data repo at once. Once a machine has a tag, a strip on the pages about
     usage narrows every number to one tag or to the untagged machines; limits and the popup always
     cover everything. A machine still on aitrack 6 has to be updated before it can be tagged.
-  - **Limits** — every provider's limits with their reset time and pace.
+  - **Limits** — every provider's limits with their reset time and pace. Under them, a history of the last 180
+    days: how full each limit typically got before it reset, how often it was used up and how long
+    before its reset. It starts empty and fills while opentrack runs, leaves out windows without any
+    use, and stays on this machine in `limit-history.json`; it is never synced or logged.
   - **Wrapped** — a recap of the year: tokens, estimated cost, a bar per month, active days, the
     longest streak, the busiest day and the top models, the same as `aitrack wrapped`. Earlier years
     with usage can be picked at the top. It counts projects without naming them.

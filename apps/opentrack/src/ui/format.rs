@@ -624,6 +624,7 @@ mod tests {
             month: None,
             budget: None,
             budget_error: None,
+            limits: std::sync::Arc::default(),
             tagging: None,
             tag_error: None,
             syncing: false,

@@ -13,8 +13,8 @@ use eframe::egui::{
 use super::charts::{Column, columns, heatmap};
 use super::format::{
     Availability, INIT_HINT, Period, ShareBasis, Spend, YEAR_WEEKS, by_cost_then_tokens, combined_daily,
-    day_cost_label, empty_usage_guidance, format_cost, format_day, format_percent, format_tokens, is_priced,
-    period_projects, period_usage, spend_label, total_spend, usage_availability, usage_grid, usage_note,
+    day_cost_label, empty_usage_guidance, format_cost, format_day, format_duration, format_percent, format_tokens,
+    is_priced, period_projects, period_usage, spend_label, total_spend, usage_availability, usage_grid, usage_note,
 };
 use super::icons::{Glyph, paint_glyph};
 use super::limits::{mark, provider_limits};
@@ -628,6 +628,56 @@ pub fn limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     for provider in &model.state.providers {
         card(ui, &palette, |ui| provider_limits(ui, model, frame, provider));
     }
+}
+
+/// How full each limit got in the windows that have reset since opentrack began to watch.
+pub fn limit_history(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
+    const WIDE: f32 = 116.0;
+    let palette = frame.palette;
+    let history = &model.state.limits;
+    let rows: Vec<_> = model
+        .state
+        .providers
+        .iter()
+        .flat_map(|p| history.tracks(&p.key).filter_map(move |track| Some((p, track, track.summary()?))))
+        .collect();
+    if model.state.providers.is_empty() {
+        return;
+    }
+    card(ui, &palette, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strong("History", 13.0, palette.ink));
+            ui.label(text("up to 180 days", 12.0, palette.ink2)).on_hover_text("Kept on this machine only");
+            if !rows.is_empty() {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    fixed(ui, WIDE, Align::Max, text("Ran out early by", 11.0, palette.ink2));
+                    fixed(ui, WIDE, Align::Max, text("Used up", 11.0, palette.ink2));
+                    fixed(ui, TOKENS, Align::Max, text("Typical peak", 11.0, palette.ink2));
+                });
+            }
+        });
+        if rows.is_empty() {
+            let empty = "Nothing yet. opentrack notes how full each limit gets while it runs, and shows it here once \
+                         the limit has reset.";
+            ui.add(egui::Label::new(text(empty, 12.0, palette.ink2)).wrap());
+        }
+        for (provider, track, summary) in rows {
+            ui.horizontal(|ui| {
+                mark(ui, frame, &provider.key, 14.0);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let early = summary.early.map_or_else(|| "—".to_owned(), format_duration);
+                    fixed(ui, WIDE, Align::Max, text(early, 12.0, palette.ink));
+                    let hit = format!("{} of {}", summary.hit, summary.windows);
+                    fixed(ui, WIDE, Align::Max, text(hit, 12.0, palette.ink));
+                    let peak = format_percent(summary.peak / 100.0);
+                    fixed(ui, TOKENS, Align::Max, strong(peak, 13.0, palette.ink));
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(text(&track.label, 13.0, palette.ink)).truncate());
+                    });
+                });
+            });
+        }
+    });
 }
 
 /// Two cards of a page beside each other when there is room for both.

@@ -18,6 +18,7 @@ use serde::Serialize;
 
 use crate::alerts::Alert;
 use crate::cache::{CachedState, cache_json, load_cached_state};
+use crate::limit_history::LimitHistory;
 use crate::logs::LogOutput;
 use crate::service::{Deps, QuotaService};
 use crate::settings::{Settings, normalize_settings, read_json_file, write_settings};
@@ -53,6 +54,7 @@ pub struct LiveDeps {
     core: RwLock<Core>,
     log: LogOutput,
     cache_path: PathBuf,
+    limits_path: PathBuf,
     settings_path: PathBuf,
     sink: OnceLock<Sink>,
     /// The tray follows these; the service's own copy is behind its lock.
@@ -169,6 +171,12 @@ impl Deps for LiveDeps {
         }
     }
 
+    fn persist_limits(&self, limits: &LimitHistory) {
+        if let Err(error) = aitrack_core::fs::write_file_atomic(&self.limits_path, limits.json(), None) {
+            self.log.status(Level::Error, "limit-history", &format!("failed: {error}"));
+        }
+    }
+
     fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String> {
         let options = SyncOptions { timeout: Some(GIT_TIMEOUT), providers: Some(providers), ..SyncOptions::default() };
         sync_data(&self.core(), options)
@@ -241,6 +249,7 @@ impl Background {
     pub fn open(data_dir: &Path) -> Arc<Self> {
         let settings_path = data_dir.join("settings.json");
         let cache_path = data_dir.join("cache.json");
+        let limits_path = data_dir.join("limit-history.json");
         let log = LogOutput::open(data_dir);
         let read = |path: &Path| {
             let value = read_json_file(path);
@@ -252,17 +261,19 @@ impl Background {
         let settings = normalize_settings(&read(&settings_path));
         let clock = Clock::system();
         let cached = load_cached_state(&clock, &read(&cache_path));
+        let limits = LimitHistory::read(read(&limits_path));
         let core = Core::new(Env::from_process(), clock, Box::new(log.clone()));
         let deps = LiveDeps {
             core: RwLock::new(core),
             log,
             cache_path,
+            limits_path,
             settings_path,
             sink: OnceLock::new(),
             settings: Mutex::new(settings.clone()),
             last_tray: Mutex::new(None),
         };
-        Arc::new(Self { service: QuotaService::new(deps, settings, Some(cached)) })
+        Arc::new(Self { service: QuotaService::new(deps, settings, Some(cached), limits) })
     }
 
     const fn deps(&self) -> &LiveDeps {

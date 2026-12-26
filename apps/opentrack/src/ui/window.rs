@@ -222,7 +222,10 @@ impl Pane {
             Page::Models => pages::models(ui, view, model, frame),
             Page::Projects => pages::projects(ui, view, model, frame),
             Page::Machines => pages::machines(ui, view, model, frame),
-            Page::Limits => pages::limits(ui, model, frame),
+            Page::Limits => {
+                pages::limits(ui, model, frame);
+                pages::limit_history(ui, model, frame);
+            }
             Page::Wrapped => wrapped::show(ui, view, model, frame),
             Page::Settings => {
                 if settings_screen::show(ui, view, model, frame) {
