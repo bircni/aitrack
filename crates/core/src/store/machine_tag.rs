@@ -8,16 +8,23 @@ use super::validate::{ValidationOptions, check_raw_machine_file};
 use crate::Core;
 use crate::config::resolve_machine_id;
 use crate::data::local_data::canonical_days;
-use crate::data::types::{CURRENT_SCHEMA_VERSION, MachineFile, MachineTag};
+use crate::data::types::{MachineFile, MachineTag};
 use crate::error::{Error, Result};
-use crate::fs::is_missing_path;
 use crate::git::{Git, RepoGuard, commit_and_push, pull, push_pending_commits};
-use crate::sync::refusal_message;
+use crate::sync::{read_machine_file_raw, refusal_message};
 
 pub const MAX_TAG_CHARS: usize = 24;
 
-/// Why another machine's file older than version 3 is left alone: rewriting it would end that machine's syncs.
+/// The first schema version that holds a tag.
+const TAG_SCHEMA_VERSION: u32 = 3;
+
 pub const UPDATE_IT_FIRST: &str = "Update aitrack on this machine first";
+
+/// Another machine's older file is left alone: rewriting it would end that machine's syncs.
+#[must_use]
+pub const fn can_be_tagged(schema_version: u32, own: bool) -> bool {
+    own || schema_version >= TAG_SCHEMA_VERSION
+}
 
 /// One line of at most [`MAX_TAG_CHARS`], or `None` when nothing is left.
 #[must_use]
@@ -44,18 +51,15 @@ pub fn set_machine_tag(
 ) -> Result<()> {
     pull(core, guard, git)?;
     let path = machine_file_path(&core.paths.data, machine_id)?;
-    let raw = match std::fs::read_to_string(&path) {
-        Ok(raw) => raw,
-        Err(error) if is_missing_path(&error) => return Err(Error::new("Sync this machine first")),
-        Err(error) => return Err(error.into()),
-    };
+    let Some(raw) = read_machine_file_raw(&path)? else { return Err(Error::new("Sync this machine first")) };
     let options = ValidationOptions { allow_inconsistent_cost_totals: true };
     let check = check_raw_machine_file(&raw, &path.to_string_lossy(), encryption_passphrase(&core.env), options);
     let Some(machine) = check.machine else {
+        core.report_diagnostics(&check.diagnostics);
         return Err(Error::new(refusal_message(machine_id, check.failure)));
     };
     let own = resolve_machine_id(core.try_load_config().as_ref()).is_ok_and(|own| own == machine_id);
-    if machine.schema_version < CURRENT_SCHEMA_VERSION && !own {
+    if !can_be_tagged(machine.schema_version, own) {
         return Err(Error::new(UPDATE_IT_FIRST));
     }
     let name = name.and_then(tidy_tag);
@@ -68,13 +72,9 @@ pub fn set_machine_tag(
     let after = held.and_then(|tag| tag.updated_at.checked_add(1.millisecond()).ok());
     let updated_at = after.map_or_else(|| core.clock.now(), |after| after.max(core.clock.now()));
     let tagged = MachineFile {
-        schema_version: CURRENT_SCHEMA_VERSION,
+        schema_version: machine.schema_version.max(TAG_SCHEMA_VERSION),
         machine_tag: Some(MachineTag { name, updated_at }),
-        days: if machine.schema_version < CURRENT_SCHEMA_VERSION {
-            canonical_days(&machine.days)
-        } else {
-            machine.days
-        },
+        days: canonical_days(&machine.days),
         ..machine
     };
     let written = write_machine_file(core, &path, &tagged, check.encrypted, options).map_err(Error::from);

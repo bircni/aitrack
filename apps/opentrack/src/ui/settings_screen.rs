@@ -8,6 +8,7 @@ use super::limits::mark;
 use super::pages::card;
 use super::theme::{Palette, bold};
 use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};
+use super::window::Page;
 use super::{Action, Frame, Model, UpdateCheck, View, views};
 use crate::settings::{ALERT_THRESHOLDS, Settings};
 use crate::whats_new;
@@ -95,8 +96,7 @@ fn switch_line(
     }
 }
 
-/// Whether the release notes were asked for.
-pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
+pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
     providers(ui, model, frame);
     appearance(ui, model, frame);
     tray(ui, model, frame);
@@ -104,7 +104,7 @@ pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'
     alerts(ui, model, frame);
     data_repo(ui, model, frame);
     general(ui, view, model, frame);
-    about(ui, model, frame)
+    about(ui, model, frame);
 }
 
 fn providers(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
@@ -331,10 +331,10 @@ fn general(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
     });
 }
 
-fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
+fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
-    let mut open_notes = false;
     group(ui, &palette, "About", |ui| {
+        let mut open_notes = false;
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), ROW_HEIGHT),
             Layout::left_to_right(Align::Center),
@@ -349,6 +349,7 @@ fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
             },
         );
         if open_notes {
+            frame.act(Action::OpenWindow(Page::Notes));
             frame.patch(model.settings, whats_new::dismiss);
         }
 
@@ -408,7 +409,6 @@ fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
             frame.act(Action::Quit);
         }
     });
-    open_notes
 }
 
 #[cfg(test)]

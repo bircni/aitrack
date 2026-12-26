@@ -12,9 +12,10 @@ use eframe::egui::{
 
 use super::charts::{Column, columns, heatmap};
 use super::format::{
-    Availability, INIT_HINT, Period, ShareBasis, Spend, YEAR_WEEKS, by_cost_then_tokens, combined_daily,
+    Availability, INIT_HINT, Period, ShareBasis, Spend, by_cost_then_tokens, combined_daily, cost_or_tokens,
     day_cost_label, empty_usage_guidance, format_cost, format_day, format_duration, format_percent, format_tokens,
-    is_priced, period_projects, period_usage, spend_label, total_spend, usage_availability, usage_grid, usage_note,
+    partial_note, period_projects, period_usage, spend_figure, spend_label, total_spend, usage_availability,
+    usage_grid, usage_note,
 };
 use super::icons::{Glyph, paint_glyph};
 use super::limits::{mark, provider_limits};
@@ -111,8 +112,8 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
         });
         daily_chart(ui, &palette, state, CHART_DAYS, 180.0, Some(7));
     });
-    if let Some(details) = view.details(state) {
-        let grid = view.year.get(state, (), || usage_grid(&details.daily, YEAR_WEEKS));
+    if let Some(loaded) = &state.loaded {
+        let grid = view.built.year.get(loaded, (), || usage_grid(&loaded.year()));
         card(ui, &palette, |ui| {
             ui.label(strong("Activity", 13.0, palette.ink));
             heatmap(ui, &palette, &grid);
@@ -137,9 +138,8 @@ pub fn overview(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
 
 fn tile(ui: &mut Ui, palette: &Palette, state: &AppState, period: Period) {
     let spend = total_spend(state.providers.iter().map(|p| p.usage.as_ref()), period);
-    let figure = if is_priced(&spend) { format_cost(spend.cost_usd) } else { "—".into() };
-    let partial = if spend.has_cost && spend.has_unpriced_tokens { "partial · " } else { "" };
-    figure_tile(ui, palette, period.label(), figure, &format!("{partial}{} tokens", format_tokens(spend.tokens)));
+    let (figure, tokens) = spend_figure(&spend);
+    figure_tile(ui, palette, period.label(), figure, &tokens);
 }
 
 fn figure_tile(ui: &mut Ui, palette: &Palette, label: &str, figure: String, below: &str) {
@@ -174,12 +174,12 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
         return;
     };
     let length = view.trend_days;
-    let shown = view.trend.get(loaded, length, || (loaded.trend(length), loaded.month()));
+    let shown = view.built.trend.get(loaded, length, || (loaded.trend(length), loaded.month()));
     let (trend, month) = &*shown;
     let span = TREND_SPANS.iter().find(|(days, _)| *days == length).map_or("", |(_, label)| label);
     split(ui, 3, |ui, index| match index {
         0 => {
-            let partial = if trend.partial { "partial · " } else { "" };
+            let partial = partial_note(trend.partial);
             let below = trend.previous.map_or_else(
                 || "Not enough history to compare".to_owned(),
                 |before| {
@@ -196,7 +196,7 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
             figure_tile(ui, &palette, "Per day", format_cost(mean), &format!("mean of the last {span}"));
         }
         _ => {
-            let partial = if month.partial { "partial · " } else { "" };
+            let partial = partial_note(month.partial);
             let (label, figure, below) = month.forecast.map_or_else(
                 || ("This month so far", month.spent, "A forecast needs a week of usage".to_owned()),
                 |cost| ("This month, forecast", cost, format!("estimate · {} so far", format_cost(month.spent))),
@@ -333,12 +333,7 @@ fn top_row(ui: &mut Ui, frame: &Frame<'_>, key: &str, name: &str, basis: &ShareB
         ui.horizontal(|ui| {
             mark(ui, frame, key, 13.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let figure = if is_priced(spend) {
-                    spend_label(spend)
-                } else {
-                    format!("{} tokens", format_tokens(spend.tokens))
-                };
-                ui.label(strong(figure, 12.0, palette.ink));
+                ui.label(strong(cost_or_tokens(spend), 12.0, palette.ink));
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.add(egui::Label::new(text(name, 13.0, palette.ink)).truncate()).on_hover_text(name);
                 });
@@ -452,11 +447,12 @@ pub fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
     if !ready(ui, &palette, model.state) {
         return;
     }
-    let Some(details) = view.details(model.state) else {
+    let Some(loaded) = &model.state.loaded else {
         note(ui, &palette, "Projects show after the next refresh.");
         return;
     };
-    let entries = period_projects(&details.projects, view.period);
+    let projects = view.built.projects.get(loaded, (), || loaded.projects());
+    let entries = period_projects(&projects, view.period);
     if entries.is_empty() {
         note(ui, &palette, &format!("No project usage {}.", views::span(view.period)));
         return;
@@ -483,7 +479,7 @@ pub fn projects(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'
                 toggle(view, &entry.project);
             }
             if open {
-                views::inset(ui, &palette, |ui| {
+                views::inset(ui, |ui| {
                     for part in &entry.providers {
                         views::provider_spend_row(ui, frame, &part.key, &part.label, &Spend::from(part));
                     }
@@ -499,17 +495,18 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
     if !ready(ui, &palette, state) {
         return;
     }
-    let Some(details) = view.details(state) else {
+    let Some(loaded) = &state.loaded else {
         note(ui, &palette, "Machines show after the next refresh.");
         return;
     };
     let period = view.period;
-    let rows = view.machine_rows.get(state, period, || views::rows(state, &details.machines, period));
+    let machines = view.built.machines.get(loaded, (), || loaded.machines());
+    let rows = view.built.machine_rows.get(state, period, || views::rows(state, &machines, period));
     let basis = ShareBasis::new(rows.iter().map(|r| &r.spend));
     let peak = rows.iter().flat_map(|r| r.daily.iter().map(|d| d.cost_usd)).fold(0.0, f64::max);
     total(ui, &palette, state, period);
     for row in rows.iter() {
-        let Some(machine) = details.machines.get(row.machine) else { continue };
+        let Some(machine) = machines.get(row.machine) else { continue };
         card(ui, &palette, |ui| {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
@@ -518,7 +515,7 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(strong(spend_label(&row.spend), 14.0, palette.ink));
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.add(egui::Label::new(strong(&row.name, 14.0, palette.ink)).truncate());
+                        ui.add(egui::Label::new(strong(&machine.name, 14.0, palette.ink)).truncate());
                         if let Some(tag) = &machine.tag {
                             chip(ui, &palette, &tag.to_uppercase());
                         }
@@ -529,7 +526,8 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
             if !row.daily.is_empty() {
                 strip(ui, &palette, &row.daily, peak);
             }
-            let open = view.open_row.as_deref() == Some(&row.id);
+            let id = format!("machine:{}", machine.name);
+            let open = view.open_row.as_deref() == Some(&id);
             let label = if open { "Hide details" } else { "Details" };
             ui.horizontal(|ui| {
                 let share = format_percent(f64::from(share_of(&basis, &row.spend)));
@@ -538,7 +536,7 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
                 ui.label(text(reading, 12.0, palette.ink2));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if link(ui, &palette, label, true).clicked() {
-                        toggle(view, &row.id);
+                        toggle(view, &id);
                     }
                     ui.add_space(8.0);
                     tag_link(ui, &palette, view, state, machine);
@@ -546,11 +544,11 @@ pub fn machines(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Fra
             });
             tag_editor(ui, view, state, frame, machine);
             if open {
-                views::inset(ui, &palette, |ui| views::machine_details(ui, period, state, frame, row));
+                views::inset(ui, |ui| views::machine_details(ui, period, state, frame, row));
             }
         });
     }
-    if details.machines.len() == 1 {
+    if machines.len() == 1 {
         let hint = format!("Run {INIT_HINT} with the same data repo on another machine to compare them here.");
         note(ui, &palette, &hint);
     }
@@ -638,6 +636,9 @@ pub fn limits(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
 /// How full each limit got in the windows that have reset since opentrack began to watch.
 pub fn limit_history(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
     const WIDE: f32 = 116.0;
+    if model.state.providers.is_empty() {
+        return;
+    }
     let palette = frame.palette;
     let history = &model.state.limits;
     let rows: Vec<_> = model
@@ -646,9 +647,6 @@ pub fn limit_history(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
         .iter()
         .flat_map(|p| history.tracks(&p.key).filter_map(move |track| Some((p, track, track.summary()?))))
         .collect();
-    if model.state.providers.is_empty() {
-        return;
-    }
     card(ui, &palette, |ui| {
         ui.horizontal(|ui| {
             ui.label(strong("History", 13.0, palette.ink));
@@ -685,7 +683,7 @@ pub fn limit_history(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
     });
 }
 
-/// Two cards of a page beside each other when there is room for both.
+/// Two cards of a page beside each other.
 pub fn beside(ui: &mut Ui, mut left: impl FnMut(&mut Ui), mut right: impl FnMut(&mut Ui)) {
     split(ui, 2, |ui, index| if index == 0 { left(ui) } else { right(ui) });
 }

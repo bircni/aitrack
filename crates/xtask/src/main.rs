@@ -56,8 +56,8 @@ fn cmd(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
     Err(format!("{program} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()))
 }
 
-/// JSON as the repo's files keep it: two-space indents, a final newline.
-/// Whole rates without a fraction, as every published pack writes them.
+/// JSON as the repo's files and every published pack keep it: two-space indents, a final newline, and
+/// whole rates without a fraction.
 fn pretty(value: &Value) -> String {
     fn shorten(value: &mut Value) {
         match value {

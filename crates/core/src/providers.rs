@@ -1,6 +1,6 @@
 //! The providers aitrack knows, in display order; every other list of providers derives from this.
 
-use crate::data::types::ProviderData;
+use crate::data::types::{DayMap, ProviderData};
 
 pub struct Descriptor {
     /// As used in the data files.
@@ -61,6 +61,11 @@ pub fn normalize_provider_key(input: &str) -> Option<&'static str> {
     PROVIDERS.iter().find(|p| p.aliases.contains(&name.as_str())).map(|p| p.key)
 }
 
+/// The days of each provider this version knows, in display order.
+pub fn known_days(data: &ProviderData) -> impl Iterator<Item = (&'static str, &DayMap)> {
+    PROVIDERS.iter().filter_map(|p| data.get(p.key).map(|days| (p.key, days)))
+}
+
 /// Known providers in display order, then any others in the order they appear.
 #[must_use]
 pub fn ordered_provider_keys(data: &ProviderData) -> Vec<String> {
@@ -77,7 +82,7 @@ pub fn active_provider_keys(data: &ProviderData) -> Vec<String> {
     ordered_provider_keys(data).into_iter().filter(|k| data.get(k).is_some_and(|d| !d.is_empty())).collect()
 }
 
-/// Known providers in display order, then unknown ones by `localeCompare`.
+/// Known providers in display order, then unknown ones by name.
 #[must_use]
 pub fn sort_provider_keys(keys: &[String]) -> Vec<String> {
     let rank = |key: &str| PROVIDERS.iter().position(|p| p.key == key);

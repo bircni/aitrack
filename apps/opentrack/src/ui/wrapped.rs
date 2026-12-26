@@ -10,6 +10,7 @@ use super::format::format_percent;
 use super::limits::mark;
 use super::pages::{beside, card};
 use super::theme::Palette;
+use super::views::figure_columns;
 use super::widgets::{bar, fixed, segmented, strong, text};
 use super::{Frame, Model, View};
 
@@ -18,8 +19,8 @@ const YEARS: usize = 6;
 
 pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>) {
     let palette = frame.palette;
-    let details = view.details(model.state);
-    let recaps = details.as_ref().map_or(&[][..], |details| &details.wrapped);
+    let loaded = model.state.loaded.as_ref();
+    let recaps = loaded.map_or_default(|loaded| view.built.wrapped.get(loaded, (), || loaded.wrapped()));
     let Some(recap) = recaps.iter().find(|r| Some(r.year) == view.wrapped_year).or_else(|| recaps.first()) else {
         card(ui, &palette, |ui| ui.label(text("No usage to recap yet.", 13.0, palette.ink2)));
         return;
@@ -116,16 +117,7 @@ fn facts(ui: &mut Ui, palette: &Palette, recap: &Wrapped) {
         ("Top weekday", recap.busiest_weekday.to_owned(), String::new()),
         ("Projects", projects, String::new()),
     ];
-    ui.columns(facts.len(), |columns| {
-        for (column, (label, value, note)) in columns.iter_mut().zip(&facts) {
-            column.spacing_mut().item_spacing.y = 3.0;
-            column.label(text(*label, 11.0, palette.ink2));
-            column.label(strong(value, 14.0, palette.ink));
-            if !note.is_empty() {
-                column.label(text(note, 11.0, palette.ink2));
-            }
-        }
-    });
+    figure_columns(ui, palette, 14.0, &facts);
 }
 
 fn ranking(ui: &mut Ui, frame: &Frame<'_>, title: &str, items: &[Named], total: u64) {

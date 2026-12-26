@@ -59,7 +59,7 @@ pub fn format_day(date: &str) -> String {
     )
 }
 
-/// `Intl.NumberFormat('en-US')`: grouped, up to three decimals.
+/// Grouped by thousands, up to three decimals.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -153,7 +153,7 @@ pub const fn usage_note(availability: Availability) -> &'static str {
     }
 }
 
-/// `Intl.ListFormat('en', { type: 'disjunction' })`.
+/// "a, b, or c".
 fn or_list(items: &[&str]) -> String {
     match items {
         [] => String::new(),
@@ -178,6 +178,23 @@ pub fn spend_label(spend: &Spend) -> String {
     }
     let partial = if spend.has_cost && spend.has_unpriced_tokens { " (partial)" } else { "" };
     format!("{}{partial}", format_cost(spend.cost_usd))
+}
+
+/// What goes before a figure that misses some unpriced usage.
+pub const fn partial_note(partial: bool) -> &'static str {
+    if partial { "partial · " } else { "" }
+}
+
+/// A period's cost, and the line under it.
+pub fn spend_figure(spend: &Spend) -> (String, String) {
+    let cost = if is_priced(spend) { format_cost(spend.cost_usd) } else { "—".into() };
+    let partial = partial_note(spend.has_cost && spend.has_unpriced_tokens);
+    (cost, format!("{partial}{} tokens", format_tokens(spend.tokens)))
+}
+
+/// The cost, or the tokens when they have no price.
+pub fn cost_or_tokens(spend: &Spend) -> String {
+    if is_priced(spend) { spend_label(spend) } else { format!("{} tokens", format_tokens(spend.tokens)) }
 }
 
 pub fn spend_reading(spend: &Spend) -> String {
@@ -264,32 +281,30 @@ pub struct GridCell {
 /// The heatmap `aitrack show` draws, with the stats printed under it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageGrid {
-    /// How many columns to make room for.
-    pub weeks: usize,
     pub cells: Vec<GridCell>,
     /// The column each month starts in.
     pub months: Vec<(usize, &'static str)>,
-    pub current_streak: usize,
+    pub current_streak: u64,
     /// Every day held is part of the current streak, so it may be longer than shown.
     pub streak_capped: bool,
-    pub longest_streak: usize,
+    pub longest_streak: u64,
     pub peak: Option<DailyUsage>,
 }
 
 /// Lays the daily series out in Monday-first weeks. Days before the first Monday are left out of
 /// the grid but still count for the streaks, and an idle today does not end the current one.
-pub fn usage_grid(daily: &[DailyUsage], weeks: usize) -> UsageGrid {
+pub fn usage_grid(daily: &[DailyUsage]) -> UsageGrid {
     let active = |day: &DailyUsage| day.cost_usd > 0.0 || day.has_unpriced_tokens;
     let finished = if daily.last().is_some_and(|day| !active(day)) { &daily[..daily.len() - 1] } else { daily };
-    let current_streak = finished.iter().rev().take_while(|day| active(day)).count();
-    let longest_streak = daily.split(|day| !active(day)).map(<[DailyUsage]>::len).max().unwrap_or(0);
+    let current_streak = finished.iter().rev().take_while(|day| active(day)).count() as u64;
+    let longest_streak = daily.split(|day| !active(day)).map(<[DailyUsage]>::len).max().unwrap_or(0) as u64;
     let peak = daily.iter().filter(|day| day.cost_usd > 0.0).max_by(|a, b| a.cost_usd.total_cmp(&b.cost_usd));
     let top = peak.map_or(0.0, |day| day.cost_usd);
     let days: Vec<(Day, &DailyUsage)> = daily.iter().filter_map(|day| Some((Day::parse(&day.date)?, day))).collect();
     let monday = |day: Day| day.weekday().to_monday_zero_offset() == 0;
     let first = days.iter().position(|(day, _)| monday(*day)).unwrap_or(0);
     let Some(origin) = days.get(first).map(|(day, _)| day.monday_of_week()) else {
-        return UsageGrid { weeks, ..UsageGrid::default() };
+        return UsageGrid::default();
     };
     let mut months: Vec<(usize, &'static str)> = Vec::new();
     let cells = days[first..]
@@ -313,11 +328,10 @@ pub fn usage_grid(daily: &[DailyUsage], weeks: usize) -> UsageGrid {
         months.remove(0);
     }
     UsageGrid {
-        weeks,
         cells,
         months,
         current_streak,
-        streak_capped: !daily.is_empty() && current_streak == daily.len(),
+        streak_capped: !daily.is_empty() && current_streak == daily.len() as u64,
         longest_streak,
         peak: peak.cloned(),
     }
@@ -679,7 +693,7 @@ mod tests {
         // 2026-05-01 is a Friday.
         let costs = [1.0, 0.0, 2.0, 2.0, 4.0, 0.0, 0.0, 3.0, 1.0, 0.0];
         let daily = usage(&costs, 0.0).daily;
-        let grid = usage_grid(&daily, 18);
+        let grid = usage_grid(&daily);
         let places: Vec<(&str, usize, usize)> =
             grid.cells.iter().map(|c| (c.day.date.as_str(), c.column, c.row)).collect();
         assert_eq!(places[0], ("2026-05-04", 0, 0));
@@ -689,12 +703,12 @@ mod tests {
         assert_eq!((grid.current_streak, grid.longest_streak, grid.streak_capped), (2, 3, false));
         assert_eq!(grid.peak.as_ref().map(|day| day.date.as_str()), Some("2026-05-05"));
         assert_eq!(grid.cells[1].level, 4);
-        assert_eq!(usage_grid(&[], 0), UsageGrid::default());
+        assert_eq!(usage_grid(&[]), UsageGrid::default());
         let late: Vec<DailyUsage> = ["2026-08-31", "2026-09-01", "2026-09-07"]
             .map(|date| DailyUsage { date: date.to_owned(), ..daily[0].clone() })
             .into();
-        assert_eq!(usage_grid(&late, 18).months, [(0, "Sep")]);
-        assert!(usage_grid(&daily[2..5], 18).streak_capped);
+        assert_eq!(usage_grid(&late).months, [(0, "Sep")]);
+        assert!(usage_grid(&daily[2..5]).streak_capped);
     }
 
     #[test]

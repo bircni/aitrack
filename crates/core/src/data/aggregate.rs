@@ -39,8 +39,7 @@ pub fn summed_cost<'a>(counts: impl IntoIterator<Item = &'a TokenCounts>) -> Opt
 
 #[must_use]
 pub fn has_unpriced_usage(counts: &TokenCounts) -> bool {
-    counts.has_unpriced_tokens == Some(true)
-        || (counts.input_tokens + counts.output_tokens > 0 && counts.cost_usd.is_none())
+    counts.has_unpriced_tokens == Some(true) || (counts.tokens() > 0 && counts.cost_usd.is_none())
 }
 
 /// What a day's project costs are multiplied by when the day costs `total` rather than its stored total;
@@ -48,8 +47,8 @@ pub fn has_unpriced_usage(counts: &TokenCounts) -> bool {
 /// but only when the projects cover the whole day; otherwise each one's share is unknown.
 #[must_use]
 pub fn project_cost_share(day: &ProviderDay, total: Option<f64>) -> Option<f64> {
-    let tokens = |counts: &TokenCounts| counts.input_tokens + counts.output_tokens;
-    let covered = day.by_project.iter().flatten().map(|(_, counts)| tokens(counts)).sum::<u64>() == tokens(&day.totals);
+    let covered =
+        day.by_project.iter().flatten().map(|(_, counts)| counts.tokens()).sum::<u64>() == day.totals.tokens();
     match (day.totals.cost_usd, total) {
         (Some(stored), Some(total)) if covered && stored > 0.0 && !approximately_equal(stored, total) => {
             Some(total / stored)

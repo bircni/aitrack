@@ -9,11 +9,11 @@ use serde::Serialize;
 use crate::data::aggregate::has_unpriced_usage;
 use crate::data::compact::is_synthetic_model;
 use crate::data::project::NO_REMOTE_PROJECT;
-use crate::data::types::{DayMap, ProviderData, TokenCounts};
+use crate::data::types::{ProviderData, TokenCounts};
 use crate::day::Day;
 use crate::display::heatmap::stats::longest_run;
 use crate::display::model_names::display_model_name;
-use crate::providers::{PROVIDERS, provider_label};
+use crate::providers::{known_days, provider_label};
 
 /// The models and projects a recap names.
 const TOP: usize = 5;
@@ -29,11 +29,19 @@ pub struct Amount {
 
 impl Amount {
     fn add(&mut self, counts: &TokenCounts) {
-        self.tokens += counts.input_tokens + counts.output_tokens;
-        if let Some(cost) = counts.cost_usd {
+        self.merge(Self {
+            tokens: counts.tokens(),
+            cost_usd: counts.cost_usd,
+            has_unpriced_tokens: has_unpriced_usage(counts),
+        });
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.tokens += other.tokens;
+        if let Some(cost) = other.cost_usd {
             self.cost_usd = Some(self.cost_usd.unwrap_or(0.0) + cost);
         }
-        self.has_unpriced_tokens |= has_unpriced_usage(counts);
+        self.has_unpriced_tokens |= other.has_unpriced_tokens;
     }
 
     /// This amount's share of `total` in tokens, 0 to 1.
@@ -99,8 +107,7 @@ impl Wrapped {
     /// Token growth over the same days of the year before: 0.5 is half as much again.
     #[must_use]
     pub fn growth(&self) -> Option<f64> {
-        let previous = self.previous.filter(|p| p.tokens > 0)?;
-        Some(self.total.share_of(previous.tokens) - 1.0)
+        Some(self.total.share_of(self.previous?.tokens) - 1.0)
     }
 
     #[must_use]
@@ -126,15 +133,6 @@ const fn weekday_name(day: Weekday) -> &'static str {
     }
 }
 
-const fn has_tokens(counts: &TokenCounts) -> bool {
-    counts.input_tokens + counts.output_tokens > 0
-}
-
-/// Providers this version knows, as the usage reports count them.
-fn known(data: &ProviderData) -> impl Iterator<Item = (&'static str, &DayMap)> {
-    PROVIDERS.iter().filter_map(|p| data.get(p.key).map(|days| (p.key, days)))
-}
-
 /// The most tokens first, the earlier one on a tie.
 fn ranked(mut items: Vec<Named>) -> Vec<Named> {
     items.retain(|item| item.amount.tokens > 0);
@@ -145,8 +143,11 @@ fn ranked(mut items: Vec<Named>) -> Vec<Named> {
 /// The years with usage, newest first.
 #[must_use]
 pub fn wrapped_years(data: &ProviderData) -> Vec<i16> {
-    let mut years: Vec<i16> =
-        known(data).flat_map(|(_, days)| days).filter(|(_, e)| has_tokens(&e.counts)).map(|(d, _)| d.year()).collect();
+    let mut years: Vec<i16> = known_days(data)
+        .flat_map(|(_, days)| days)
+        .filter(|(_, e)| e.counts.tokens() > 0)
+        .map(|(d, _)| d.year())
+        .collect();
     years.sort_unstable_by(|a, b| b.cmp(a));
     years.dedup();
     years
@@ -160,9 +161,9 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
     let mut models: IndexMap<(&'static str, String), Amount> = IndexMap::new();
     let mut projects: IndexMap<&str, Amount> = IndexMap::new();
     let mut providers = Vec::new();
-    for (key, days) in known(data) {
+    for (key, days) in known_days(data) {
         let mut provider = Amount::default();
-        for (date, entry) in days.iter().filter(|(date, entry)| date.year() == year && has_tokens(&entry.counts)) {
+        for (date, entry) in days.iter().filter(|(date, entry)| date.year() == year && entry.counts.tokens() > 0) {
             total.add(&entry.counts);
             provider.add(&entry.counts);
             by_day.entry(*date).or_default().add(&entry.counts);
@@ -190,11 +191,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
         }
         weekdays[usize::from(date.weekday().to_monday_zero_offset().unsigned_abs())] += amount.tokens;
         if let Some(month) = months.get_mut(usize::from(date.date().month().unsigned_abs()) - 1) {
-            month.amount.tokens += amount.tokens;
-            month.amount.has_unpriced_tokens |= amount.has_unpriced_tokens;
-            if let Some(cost) = amount.cost_usd {
-                month.amount.cost_usd = Some(month.amount.cost_usd.unwrap_or(0.0) + cost);
-            }
+            month.amount.merge(amount);
         }
     }
     let busiest_weekday = (0_i8..7)
@@ -205,7 +202,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
 
     let previous_to = to.same_day_in_year(year - 1);
     let mut previous = Amount::default();
-    for (date, entry) in known(data).flat_map(|(_, days)| days) {
+    for (date, entry) in known_days(data).flat_map(|(_, days)| days) {
         if date.year() == year - 1 && *date <= previous_to {
             previous.add(&entry.counts);
         }
@@ -241,7 +238,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::types::DayEntry;
+    use crate::data::types::{DayEntry, DayMap};
 
     fn day(text: &str) -> Day {
         Day::parse(text).unwrap()

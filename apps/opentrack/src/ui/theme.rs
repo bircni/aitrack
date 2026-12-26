@@ -1,4 +1,4 @@
-//! The renderer's design tokens: quiet surfaces, provider accents, warnings in the strongest colour.
+//! Design tokens: quiet surfaces, provider accents, warnings in the strongest colour.
 
 use std::sync::{Arc, LazyLock};
 

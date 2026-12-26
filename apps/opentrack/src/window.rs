@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{Bus, Msg};
 use crate::platform;
-use crate::ui::Shown;
 use crate::ui::icons::ProviderMarks;
 use crate::ui::window::{Page, Pane};
+use crate::ui::{Action, Shown};
 
 const SIZE: Vec2 = Vec2::new(1000.0, 720.0);
 const MIN_SIZE: Vec2 = Vec2::new(760.0, 520.0);
@@ -99,6 +99,7 @@ impl Window {
     pub fn close(&mut self, ctx: &egui::Context) {
         if self.builder.take().is_some() {
             self.remember();
+            self.inner.locked().pane.forget();
             platform::show_in_dock(false);
             Self::refresh_registration(ctx);
         }
@@ -138,7 +139,7 @@ impl Window {
                 bus.send(Msg::Act(action));
             }
             if ctx.input(|i| i.viewport().close_requested()) {
-                bus.send(Msg::CloseWindow);
+                bus.send(Msg::Act(Action::CloseWindow));
             }
         });
     }

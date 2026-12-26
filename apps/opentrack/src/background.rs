@@ -71,6 +71,13 @@ fn follow_zone(core: &RwLock<Core>, clock: Clock) {
 }
 
 impl LiveDeps {
+    fn log_outcome<E: std::fmt::Display>(&self, topic: &str, failed: Level, outcome: &Result<(), E>) {
+        match outcome {
+            Ok(()) => self.log.status(Level::Info, topic, "ok"),
+            Err(error) => self.log.status(failed, topic, &format!("failed: {error}")),
+        }
+    }
+
     /// The core in the system's zone as it is now: a machine that travelled counts its days where it is.
     fn core(&self) -> RwLockReadGuard<'_, Core> {
         follow_zone(&self.core, Clock::system());
@@ -165,10 +172,8 @@ impl Deps for LiveDeps {
 
     fn persist(&self, cache: &CachedState) {
         // The next cycle tries again.
-        match aitrack_core::fs::write_file_atomic(&self.cache_path, cache_json(cache), None) {
-            Ok(()) => self.log.status(Level::Info, "cache", "ok"),
-            Err(error) => self.log.status(Level::Error, "cache", &format!("failed: {error}")),
-        }
+        let written = aitrack_core::fs::write_file_atomic(&self.cache_path, cache_json(cache), None);
+        self.log_outcome("cache", Level::Error, &written);
     }
 
     fn persist_limits(&self, limits: &LimitHistory) {
@@ -193,11 +198,12 @@ impl Deps for LiveDeps {
                 set_machine_tag(&core, guard, &git, machine, name)
             })
         };
-        match &tagged {
-            Ok(()) => self.log.status(Level::Info, "tag", "ok"),
-            Err(error) => self.log.status(Level::Warn, "tag", &format!("failed: {error}")),
-        }
+        self.log_outcome("tag", Level::Warn, &tagged);
         tagged.map_err(|error| error.to_string())
+    }
+
+    fn budget(&self) -> Option<f64> {
+        self.core().try_load_config()?.budget?.monthly_usd
     }
 
     fn set_budget(&self, monthly: Option<f64>) -> Result<(), String> {
@@ -211,10 +217,7 @@ impl Deps for LiveDeps {
         let budget = monthly.map(|monthly| Budget { monthly_usd: Some(monthly) });
         let saved = config
             .and_then(|config| save_config(&path, &Config { budget, ..config }).map_err(|error| error.to_string()));
-        match &saved {
-            Ok(()) => self.log.status(Level::Info, "budget", "ok"),
-            Err(error) => self.log.status(Level::Warn, "budget", &format!("failed: {error}")),
-        }
+        self.log_outcome("budget", Level::Warn, &saved);
         saved
     }
 
@@ -232,10 +235,7 @@ impl Deps for LiveDeps {
 
     fn sync_settings(&self, settings: &mut Settings, push: bool) -> Result<(), String> {
         let result = reconcile(&self.core(), settings, push);
-        match &result {
-            Ok(()) => self.log.status(Level::Info, "settings-sync", "ok"),
-            Err(error) => self.log.status(Level::Warn, "settings-sync", &format!("failed: {error}")),
-        }
+        self.log_outcome("settings-sync", Level::Warn, &result);
         result
     }
 }
@@ -316,23 +316,12 @@ impl Background {
 
     /// Progress reaches the shell as state events, so a caller need not wait for a cold parse.
     pub fn refresh_in_background(self: &Arc<Self>, force: bool) {
-        let background = Arc::clone(self);
-        std::thread::spawn(move || background.service.refresh(force));
+        self.in_background(move |service| service.refresh(force));
     }
 
-    pub fn tag_in_background(self: &Arc<Self>, machine: String, name: Option<String>) {
+    pub fn in_background(self: &Arc<Self>, work: impl FnOnce(&QuotaService<LiveDeps>) + Send + 'static) {
         let background = Arc::clone(self);
-        std::thread::spawn(move || background.service.set_tag(&machine, name.as_deref()));
-    }
-
-    pub fn set_budget_in_background(self: &Arc<Self>, monthly: Option<f64>) {
-        let background = Arc::clone(self);
-        std::thread::spawn(move || background.service.set_budget(monthly));
-    }
-
-    pub fn sync_in_background(self: &Arc<Self>) {
-        let background = Arc::clone(self);
-        std::thread::spawn(move || background.service.sync());
+        std::thread::spawn(move || work(&background.service));
     }
 }
 

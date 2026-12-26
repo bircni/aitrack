@@ -188,7 +188,7 @@ pub fn refusal_message(host: &str, failure: Option<Failure>) -> String {
     format!("Refusing to overwrite invalid data/{filename} (see the warning above).\n{fix}")
 }
 
-fn read_machine_file_raw(path: &std::path::Path) -> Result<Option<String>> {
+pub(crate) fn read_machine_file_raw(path: &std::path::Path) -> Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(raw) => Ok(Some(raw)),
         Err(error) if crate::fs::is_missing_path(&error) => Ok(None),

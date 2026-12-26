@@ -1,4 +1,4 @@
-//! The renderer's glyphs and the provider marks, from their SVG path data.
+//! The glyphs and the provider marks, from their SVG path data.
 
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions, Vec2};
 
@@ -127,7 +127,7 @@ fn arc(from: (f32, f32), segment: &Arc, out: &mut Vec<(f32, f32)>) {
     }
 }
 
-/// M/L/H/V/C/A/Z, absolute and relative, which is all the renderer's icons use.
+/// M/L/H/V/C/A/Z, absolute and relative, which is all the icons use.
 fn parse(d: &str) -> Polylines {
     let mut lines: Polylines = Vec::new();
     let mut current: Vec<(f32, f32)> = Vec::new();

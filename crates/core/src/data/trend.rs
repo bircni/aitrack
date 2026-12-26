@@ -3,7 +3,7 @@
 use crate::data::aggregate::has_unpriced_usage;
 use crate::data::types::{DayMap, ProviderData};
 use crate::day::Day;
-use crate::providers::PROVIDERS;
+use crate::providers::known_days;
 
 /// The days a forecast takes its daily mean from.
 const FORECAST_BASIS: i64 = 28;
@@ -35,14 +35,9 @@ pub struct Trend {
     pub partial: bool,
 }
 
-/// Providers this version knows, as the usage reports count them.
-fn known(data: &ProviderData) -> impl Iterator<Item = (&'static str, &DayMap)> {
-    PROVIDERS.iter().filter_map(|p| data.get(p.key).map(|days| (p.key, days)))
-}
-
 fn first_day(data: &ProviderData) -> Option<Day> {
-    let used = known(data).flat_map(|(_, days)| days);
-    used.filter(|(_, e)| e.counts.input_tokens + e.counts.output_tokens > 0).map(|(day, _)| *day).min()
+    let used = known_days(data).flat_map(|(_, days)| days);
+    used.filter(|(_, e)| e.counts.tokens() > 0).map(|(day, _)| *day).min()
 }
 
 fn cost_on(days: &DayMap, day: Day) -> f64 {
@@ -54,7 +49,7 @@ fn cost_on(days: &DayMap, day: Day) -> f64 {
 pub fn trend(data: &ProviderData, length: i64, today: Day) -> Trend {
     let start = today.shift(1 - length);
     let mut partial = false;
-    let providers: Vec<ProviderTrend> = known(data)
+    let providers: Vec<ProviderTrend> = known_days(data)
         .map(|(provider, map)| {
             let days: Vec<f64> = (0..length).map(|index| cost_on(map, start.shift(index))).collect();
             let unpriced = |from: Day, to: Day| {
@@ -87,7 +82,8 @@ pub fn month_forecast(data: &ProviderData, spent: f64, today: Day) -> Option<f64
         return None;
     }
     let basis = finished.min(FORECAST_BASIS);
-    let recent: f64 = known(data).flat_map(|(_, map)| (1..=basis).map(|index| cost_on(map, today.shift(-index)))).sum();
+    let recent: f64 =
+        known_days(data).flat_map(|(_, map)| (1..=basis).map(|index| cost_on(map, today.shift(-index)))).sum();
     let left = today.inclusive_days_to(today.month_end(0)) - 1;
     Some(spent + recent / basis as f64 * left as f64)
 }
