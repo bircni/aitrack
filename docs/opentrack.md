@@ -6,6 +6,8 @@ reads — including other machines synced through your aitrack data repo.
 
 ## What it shows
 
+<img src="popup.png" alt="opentrack's popup with limits per provider, spend, the monthly budget and the top models" width="300">
+
 The popup answers whether anything is about to run out and what was spent; the dashboard window has
 the details.
 
@@ -17,8 +19,8 @@ the details.
   almost used up or on pace to run out. Settings picks how much left counts as almost used up
   (5, 10, 20 or 30%; 10% by default) and can add an alert for a weekly limit that resets within
   a day with over half of it left; that one also fires from the last limits read while they
-  cannot be refreshed, as with an expired login. The tick on a bar is the even-pace marker: where usage would be now if the limit were used evenly
-  until it resets. A bar is grey while its limit is on track and takes the warning or critical colour
+  cannot be refreshed, as with an expired login. The tick on a bar is the even-pace
+  marker: where usage would be now if the limit were used evenly until it resets. A bar is grey while its limit is on track and takes the warning or critical colour
   when it is not.
 - **Spend** — under the limits, the popup shows the estimated cost and tokens of today, the last 7 and
   the last 30 days, a column per day for the last two weeks, and the three models that cost most.
@@ -160,7 +162,8 @@ with no changes to opentrack shows neither, and development builds show no banne
 Settings and the last snapshot live in the app's data folder
 (`~/Library/Application Support/dev.bircni.opentrack` on macOS, `%APPDATA%\dev.bircni.opentrack` on
 Windows, `~/.local/share/dev.bircni.opentrack` on Linux): `settings.json`, `cache.json` (discarded
-rather than migrated when its format is older), `window.json` (where the dashboard window was), and `opentrack.log`, with the previous run's in
+rather than migrated when its format is older), `window.json` (where the dashboard window was),
+`limit-history.json` (see **Limits** above), and `opentrack.log`, with the previous run's in
 `opentrack.log.1`. `settings.json` also remembers, for this machine only, which version's notes
 you were shown. **Export…** next to Logs in Settings zips both logs to a place you choose, for
 attaching to a bug report. There is no account, telemetry or backend. Besides providers and your data repo, opentrack only contacts GitHub: for the update
@@ -179,12 +182,12 @@ One line per event, as `<UTC time> <LEVEL> <topic> <what>`:
 
 - the start of a run: the version, the system and how opentrack was installed;
 - per provider, whether its limits could be read, with the kind of failure and its message;
-- whether usage could be read, the data repo pulled, the settings saved and shared, and the cache
-  written;
+- whether usage could be read, the data repo pulled, the settings saved and shared, a tag or the
+  budget saved (not which), and the cache written;
 - what `aitrack sync` would print for a sync you start, which names this machine and counts its
   days, and why a sync failed;
 - update checks and installs, and problems with the tray, notifications, the shortcut, starting at
-  login, opening a provider's usage page, an unreadable `settings.json` or `cache.json`, and
+  login, opening a provider's usage page, an unreadable file in its data folder, and
   another opentrack that holds the lock or does not answer.
 
 A state is logged when it changes, not at every poll: a provider that fails the same way for an

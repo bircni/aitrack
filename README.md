@@ -20,7 +20,7 @@ Track Claude Code and Codex with two apps built on the same usage data:
 |                | aitrack                                   | opentrack                                              |
 | -------------- | ----------------------------------------- | ------------------------------------------------------ |
 | Where it runs  | Terminal on macOS, Windows and Linux      | macOS menu bar, Windows and Linux system tray          |
-| Main use       | Usage reports, heatmaps, exports and sync | Live limits, reset times, pacing and usage at a glance |
+| Main use       | Usage reports, heatmaps, exports and sync | Live limits, spend at a glance and a usage dashboard   |
 | Providers      | Claude Code and Codex                     | Claude Code and Codex                                  |
 | Install        | npm / npx                                 | Download a desktop installer                           |
 | Shared history | Optional git repo you control             | Reads the same history and can sync from the dashboard |
@@ -70,11 +70,15 @@ aitrack export month --csv
 See how much of your allowance is left without leaving your work. opentrack shows live
 provider limits alongside the usage history and cost estimates used by aitrack.
 
-- Session, weekly and per-model limits where the provider exposes them.
+<img src="docs/dashboard.png" alt="opentrack's dashboard window with cost tiles, the monthly budget, both providers' limits and the cost per day" width="720">
+
+- Session, weekly and per-model limits where the provider exposes them, and a history of how often each ran out.
 - Reset times, pacing indicators and notifications when limits are running low.
-- Usage for today, 7 days, 30 days or all time, with a daily heatmap and breakdowns by model, project and machine.
+- A dashboard window with breakdowns by model, project and machine, a year of activity and your year recapped.
+- Trends over 30 days to a year, with a forecast for the month and a monthly budget that alerts you.
+- Tags for your machines, such as work and personal, to look at one group at a time.
 - A configurable tray icon or bars for your available limits, with colour or monochrome rendering.
-- A tray popup with a compact view, a keep-open mode, global shortcut and optional launch at login.
+- A tray popup with limits and spend, a compact view, a keep-open mode, global shortcut and optional launch at login.
 
 Install opentrack with Homebrew on macOS 13.5+ (Apple Silicon), winget on x86_64 Windows, or
 with the CLI on Apple Silicon macOS or x86_64 Windows or Linux:
