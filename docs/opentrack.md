@@ -23,6 +23,11 @@ the details.
 - **Spend** — under the limits, the popup shows the estimated cost and tokens of today, the last 7 and
   the last 30 days, a column per day for the last two weeks, and the three models that cost most.
   Numbers come from the same report builder as `aitrack usage`, so they match the CLI.
+- **Budget** — set a monthly budget in Settings and the popup and the Overview page show the calendar
+  month's estimated cost against it. It is the [`budget.monthly`](cli.md#configuration) the CLI uses, so
+  setting it in either place sets both. It covers every machine, whatever tag the window is narrowed
+  to, but not a provider that is turned off. An alert comes at 80% and when it is used up, once a
+  month each; turn it off under Alerts. Nothing is blocked.
 - **Dashboard window** — a resizable window opened from the popup or with **Dashboard** in the tray
   menu; it comes back where you left it. Cmd or Ctrl with 1 to 7 picks a page, with comma opens
   Settings, with R refreshes and with W closes it. Closing it leaves opentrack running in the tray.
@@ -110,7 +115,7 @@ syncs every provider.
 
 **Sync settings** (off by default) shares the settings that mean the same on every machine through
 that repo: the theme, limits shown as used or left, reset times, the providers' order and which
-are on, alerts with their threshold and the unused-limit alert, the
+are on, alerts with their threshold and the unused-limit and budget alerts, the
 compact view, and the tray's provider and limit. Start at login, the shortcut, Keep open, the
 tray's style and colour and the two data repo switches stay with each machine. The shared settings
 are one file, `opentrack/settings.json`, with the time they last changed, and the newest change

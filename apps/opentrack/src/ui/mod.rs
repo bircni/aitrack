@@ -36,12 +36,14 @@ pub const WIDTH: f32 = 340.0;
 pub const INITIAL_HEIGHT: f32 = 560.0;
 const FOOTER_HEIGHT: f32 = 48.0;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Refresh,
     Sync,
     /// Names a machine, or clears its name.
     SetTag(String, Option<String>),
+    /// The monthly budget in USD, or none.
+    SetBudget(Option<f64>),
     Save(Box<Settings>),
     /// The provider's own web page.
     OpenProviderPage(String),
@@ -176,6 +178,8 @@ pub struct View {
     /// The year recapped; the newest until one is picked.
     pub wrapped_year: Option<i16>,
     pub shortcut: Option<String>,
+    /// The monthly budget as it is being typed.
+    pub budget: Option<String>,
     pub scroll_to_top: bool,
     /// The machine whose tag is being edited, and the text so far.
     pub tag_edit: Option<(String, String)>,
@@ -195,6 +199,7 @@ impl Default for View {
             open_row: None,
             wrapped_year: None,
             shortcut: None,
+            budget: None,
             scroll_to_top: false,
             tag_edit: None,
             tags: Vec::new(),

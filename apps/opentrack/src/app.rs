@@ -362,6 +362,7 @@ impl App {
                 self.background.sync_in_background();
             }
             Action::SetTag(machine, name) => self.background.tag_in_background(machine, name),
+            Action::SetBudget(monthly) => self.background.set_budget_in_background(monthly),
             Action::Save(settings) => {
                 self.save_seq += 1;
                 let _ = self.saves.send((self.save_seq, (*settings).clone()));

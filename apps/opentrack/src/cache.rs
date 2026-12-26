@@ -161,7 +161,7 @@ fn normalize_cached_state(clock: &Clock, raw: &Map<String, Value>) -> CachedStat
     let usage = raw
         .get("usage")
         .and_then(Value::as_object)
-        .map(|usage| UsageSummary { providers: usage_map(usage.get("providers")), loaded: None });
+        .map(|usage| UsageSummary { providers: usage_map(usage.get("providers")), ..UsageSummary::default() });
     CachedState {
         updated_at: stamp("updatedAt"),
         usage_updated_at: stamp("usageUpdatedAt"),

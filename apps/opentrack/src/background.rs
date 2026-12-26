@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aitrack_core::Core;
+use aitrack_core::config::{Budget, Config, ConfigLoad, describe_invalid_config, read_config, save_config};
 use aitrack_core::data::types::MachineFile;
 use aitrack_core::env::Env;
 use aitrack_core::output::Level;
@@ -191,6 +192,24 @@ impl Deps for LiveDeps {
         tagged.map_err(|error| error.to_string())
     }
 
+    fn set_budget(&self, monthly: Option<f64>) -> Result<(), String> {
+        let path = self.core().paths.config.clone();
+        // As `aitrack config set` does: without a config yet, one with only the budget is written.
+        let config = match read_config(&path) {
+            ConfigLoad::Ok(config) => Ok(config),
+            ConfigLoad::Missing => Ok(Config::default()),
+            ConfigLoad::Invalid { reason } => Err(describe_invalid_config(&path, &reason)),
+        };
+        let budget = monthly.map(|monthly| Budget { monthly_usd: Some(monthly) });
+        let saved = config
+            .and_then(|config| save_config(&path, &Config { budget, ..config }).map_err(|error| error.to_string()));
+        match &saved {
+            Ok(()) => self.log.status(Level::Info, "budget", "ok"),
+            Err(error) => self.log.status(Level::Warn, "budget", &format!("failed: {error}")),
+        }
+        saved
+    }
+
     fn save_settings(&self, settings: &Settings) -> Result<(), String> {
         write_settings(&self.settings_path, settings)
             .map_err(|error| error.to_string())
@@ -293,6 +312,11 @@ impl Background {
     pub fn tag_in_background(self: &Arc<Self>, machine: String, name: Option<String>) {
         let background = Arc::clone(self);
         std::thread::spawn(move || background.service.set_tag(&machine, name.as_deref()));
+    }
+
+    pub fn set_budget_in_background(self: &Arc<Self>, monthly: Option<f64>) {
+        let background = Arc::clone(self);
+        std::thread::spawn(move || background.service.set_budget(monthly));
     }
 
     pub fn sync_in_background(self: &Arc<Self>) {

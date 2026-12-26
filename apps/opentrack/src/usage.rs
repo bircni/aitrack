@@ -254,7 +254,7 @@ impl LoadedUsage {
 
     pub fn summary(self) -> UsageSummary {
         let providers = provider_usages(&self.context(), &self.data, &self.dates(TREND_DAYS));
-        UsageSummary { providers, loaded: Some(Arc::new(self)) }
+        UsageSummary { providers, month: Some(self.month()), loaded: Some(Arc::new(self)), budget: None }
     }
 
     pub fn details(&self) -> UsageDetails {
@@ -334,9 +334,10 @@ fn load_summary(core: &Core, options: &UsageLoadOptions, pulled: impl FnOnce()) 
     let local = local?;
     let pricing = core.pricing().current();
     let loaded = load_merged_provider_data(core, &pricing, &machine_id, Some(&local), Some(&options.providers));
-    Ok(loaded.map_or_default(|loaded| {
+    let summary = loaded.map_or_default(|loaded| {
         LoadedUsage { pricing, clock: core.clock.clone(), now: core.clock.now(), data: loaded.zoned }.summary()
-    }))
+    });
+    Ok(UsageSummary { budget: config.and_then(|config| config.budget?.monthly_usd), ..summary })
 }
 
 /// Pulls while this machine's logs are parsed; only the synced files wait for it.

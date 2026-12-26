@@ -6,7 +6,7 @@ use aitrack_core::quota::{QuotaError, QuotaSnapshot};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::usage::{LoadedUsage, Scope};
+use crate::usage::{LoadedUsage, MonthUsage, Scope};
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
 const fn is_false(value: &bool) -> bool {
@@ -110,6 +110,11 @@ pub struct UsageSummary {
     /// None until the first load after a start.
     #[serde(skip)]
     pub loaded: Option<Arc<LoadedUsage>>,
+    #[serde(skip)]
+    pub month: Option<MonthUsage>,
+    /// aitrack's `budget.monthlyUSD`.
+    #[serde(skip)]
+    pub budget: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -142,6 +147,13 @@ pub struct AppState {
     pub refreshing: bool,
     #[serde(skip)]
     pub loaded: Option<Arc<LoadedUsage>>,
+    /// Of every machine, whatever the window is narrowed to, as the budget covers them all.
+    #[serde(skip)]
+    pub month: Option<MonthUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

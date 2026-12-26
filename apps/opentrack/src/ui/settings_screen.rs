@@ -8,7 +8,7 @@ use super::limits::mark;
 use super::pages::card;
 use super::theme::{Palette, bold};
 use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};
-use super::{Action, Frame, Model, UpdateCheck, View};
+use super::{Action, Frame, Model, UpdateCheck, View, views};
 use crate::settings::{ALERT_THRESHOLDS, Settings};
 use crate::whats_new;
 
@@ -100,6 +100,7 @@ pub fn show(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'
     providers(ui, model, frame);
     appearance(ui, model, frame);
     tray(ui, model, frame);
+    budget(ui, view, model, frame);
     alerts(ui, model, frame);
     data_repo(ui, model, frame);
     general(ui, view, model, frame);
@@ -207,6 +208,42 @@ fn tray(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     });
 }
 
+/// An empty amount clears the budget.
+fn parse_budget(input: &str) -> Result<Option<f64>, &'static str> {
+    let input = input.trim().trim_start_matches('$');
+    if input.is_empty() {
+        return Ok(None);
+    }
+    let amount = input.parse().ok().filter(|amount: &f64| amount.is_finite() && *amount > 0.0);
+    amount.map(Some).ok_or("Enter an amount such as 200")
+}
+
+fn budget(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
+    let palette = frame.palette;
+    let saved = model.state.budget;
+    group(ui, &palette, "Budget", |ui| {
+        let hint = views::budget_gap(model.settings);
+        let hint =
+            hint.as_deref().unwrap_or("Every machine and provider, the same as aitrack config set budget.monthly");
+        let typed = view.budget.as_deref().and_then(|typed| parse_budget(typed).err());
+        let error = typed.or(model.state.budget_error.as_deref());
+        line(ui, &palette, "Monthly budget in USD", Some(hint), error, |ui| {
+            let buffer = view.budget.get_or_insert_with(|| saved.map_or_else(String::new, |amount| amount.to_string()));
+            let response = ui.add(egui::TextEdit::singleline(buffer).hint_text("None").desired_width(150.0));
+            response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Monthly budget in USD"));
+            if response.lost_focus()
+                && let Ok(entered) = parse_budget(buffer)
+                && entered != saved
+            {
+                frame.act(Action::SetBudget(entered));
+            }
+            if !response.has_focus() {
+                view.budget = None;
+            }
+        });
+    });
+}
+
 fn alerts(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let settings = model.settings;
@@ -223,6 +260,10 @@ fn alerts(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
             let hint = Some("When a weekly limit resets within a day with over half left");
             switch_line(ui, frame, settings, ("Unused limit", hint, None), settings.alert_unused, |s, v| {
                 s.alert_unused = v;
+            });
+            let hint = Some("When 80% of the monthly budget is spent, and when all of it is");
+            switch_line(ui, frame, settings, ("Budget", hint, None), settings.alert_budget, |s, v| {
+                s.alert_budget = v;
             });
         }
     });
@@ -357,4 +398,15 @@ fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
         }
     });
     open_notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_budget;
+
+    #[test]
+    fn reads_a_typed_budget() {
+        assert_eq!([" $149.99 ", "200", ""].map(parse_budget), [Ok(Some(149.99)), Ok(Some(200.0)), Ok(None)]);
+        assert!(["0", "-5", "inf", "NaN", "a lot"].iter().all(|input| parse_budget(input).is_err()));
+    }
 }

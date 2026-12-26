@@ -8,7 +8,7 @@ use aitrack_core::quota::{QuotaError, QuotaErrorKind, QuotaResult, QuotaSnapshot
 use aitrack_core::time::{Clock, from_millis, iso_millis};
 use indexmap::IndexMap;
 
-use crate::alerts::{Alert, AlertRules, due_alerts, prune_fired};
+use crate::alerts::{Alert, AlertRules, budget_alert, due_alerts, prune_fired};
 use crate::cache::CachedState;
 use crate::pace::parse_ms;
 use crate::settings::Settings;
@@ -45,6 +45,8 @@ pub trait Deps: Send + Sync {
     fn sync(&self, providers: &[String]) -> Result<(String, MachineFile), String>;
     /// Names `machine` in the data repo, or clears its name.
     fn set_tag(&self, machine: &str, name: Option<&str>) -> Result<(), String>;
+    /// Writes the monthly budget to aitrack's config, or clears it.
+    fn set_budget(&self, monthly: Option<f64>) -> Result<(), String>;
     fn save_settings(&self, settings: &Settings) -> Result<(), String>;
     /// Settings the data repo changed, for the shell to show.
     fn on_settings(&self, settings: &Settings);
@@ -97,6 +99,9 @@ struct Inner {
     usage_error: Option<String>,
     tagging: Option<String>,
     tag_error: Option<(String, String)>,
+    budget_error: Option<String>,
+    /// Counts budget edits, so a load that began before one does not bring the old budget back.
+    budget_edits: u64,
     syncing: bool,
     sync_result: Option<SyncOutcome>,
 }
@@ -153,6 +158,8 @@ impl<D: Deps> QuotaService<D> {
             usage_error: None,
             tagging: None,
             tag_error: None,
+            budget_error: None,
+            budget_edits: 0,
             syncing: false,
             sync_result: None,
         };
@@ -258,6 +265,9 @@ impl<D: Deps> QuotaService<D> {
             refreshing: inner.usage_running || providers.iter().any(|p| p.refreshing),
             providers,
             loaded: usage.and_then(|u| u.loaded.clone()),
+            month: usage.and_then(|u| u.month),
+            budget: usage.and_then(|u| u.budget),
+            budget_error: inner.budget_error.clone(),
             usage_error: inner.usage_error.clone(),
             updated_at: inner.cache.updated_at.clone(),
             usage_updated_at: inner.cache.usage_updated_at.clone(),
@@ -301,6 +311,42 @@ impl<D: Deps> QuotaService<D> {
             inner.tag_error = error.map(|error| (machine.to_owned(), error));
         }
         self.persist();
+    }
+
+    pub fn set_budget(&self, monthly: Option<f64>) {
+        let saved = self.deps.set_budget(monthly);
+        {
+            let mut inner = self.lock();
+            if saved.is_ok() {
+                inner.budget_edits += 1;
+                if let Some(usage) = &mut inner.cache.usage {
+                    usage.budget = monthly;
+                }
+            }
+            inner.budget_error = saved.err();
+        }
+        self.alert_budget();
+        self.persist();
+    }
+
+    fn alert_budget(&self) {
+        let alert = {
+            let mut inner = self.lock();
+            let Inner { cache, settings, .. } = &mut *inner;
+            let known = cache.usage.as_ref().and_then(|usage| usage.month.zip(usage.budget));
+            let known = known.filter(|_| settings.notifications && settings.alert_budget);
+            let alert = known.and_then(|(month, budget)| {
+                budget_alert(&self.deps.clock(), &month, budget, &cache.fired, self.deps.now())
+            });
+            if let Some(alert) = &alert {
+                cache.fired.insert(alert.key.clone(), alert.resets_at.clone());
+            }
+            drop(inner);
+            alert
+        };
+        if let Some(alert) = &alert {
+            self.deps.on_alert(alert);
+        }
     }
 
     /// Push this machine's usage like `aitrack sync`, but of the enabled providers only, then reload
@@ -475,15 +521,16 @@ impl<D: Deps> QuotaService<D> {
     /// One usage load; the caller has already marked it running.
     fn run_usage(&self, force: bool, providers: Vec<String>, local_machine: Option<MachineFile>) {
         let now = self.deps.now();
-        let pull = {
+        let (pull, budget_edits) = {
             let mut inner = self.lock();
             inner.usage_providers = Some(providers_key(&providers));
-            inner.settings.pull_synced_data && (force || now >= inner.next_pull_at)
+            (inner.settings.pull_synced_data && (force || now >= inner.next_pull_at), inner.budget_edits)
         };
         self.emit();
         let key = providers_key(&providers);
         let result = self.deps.load_usage(UsageLoadOptions { providers, pull, local_machine });
         let completed_at = self.deps.now();
+        let read = result.summary.is_ok();
         {
             let mut inner = self.lock();
             if pull {
@@ -492,7 +539,10 @@ impl<D: Deps> QuotaService<D> {
                 inner.cache.pull_error = result.warning;
             }
             match result.summary {
-                Ok(summary) => {
+                Ok(mut summary) => {
+                    if let Some(usage) = inner.cache.usage.as_ref().filter(|_| inner.budget_edits != budget_edits) {
+                        summary.budget = usage.budget;
+                    }
                     inner.cache.usage = Some(summary);
                     inner.usage_loaded_for = Some(key);
                     inner.usage_error = None;
@@ -512,6 +562,9 @@ impl<D: Deps> QuotaService<D> {
         }
         self.usage_done.notify_all();
         self.emit(); // Usage shows now rather than with the slowest quota fetch.
+        if read {
+            self.alert_budget();
+        }
         if pull {
             let _ = self.sync_settings(false); // Logged where it failed; the next pull tries again.
         }
@@ -534,6 +587,7 @@ mod tests {
 
     use super::*;
     use crate::state::{PeriodUsage, ProviderUsage, UsageSummary};
+    use crate::usage::MonthUsage;
 
     const START: f64 = 1_780_315_200_000.0; // 2026-06-01T12:00:00.000Z
 
@@ -647,6 +701,9 @@ mod tests {
             self.calls.lock().unwrap().push(format!("tag {machine} {name:?}"));
             if self.sync_fails.load(Ordering::SeqCst) { Err("offline".into()) } else { Ok(()) }
         }
+        fn set_budget(&self, _monthly: Option<f64>) -> Result<(), String> {
+            if self.sync_fails.load(Ordering::SeqCst) { Err("read-only".into()) } else { Ok(()) }
+        }
         fn save_settings(&self, settings: &Settings) -> Result<(), String> {
             self.saved.lock().unwrap().push(settings.clone());
             Ok(())
@@ -726,6 +783,27 @@ mod tests {
         assert_eq!(fake.take_calls(), ["tag laptop Some(\"work\")", "tag laptop None"]);
         assert_eq!(fake.loads.lock().unwrap().len(), 2);
         assert!(fake.states.lock().unwrap().iter().any(|state| state.tagging.is_some()));
+    }
+
+    #[test]
+    fn alerts_when_the_month_reaches_the_budget_unless_told_not_to() {
+        let month = MonthUsage { spent: 90.0, ..MonthUsage::default() };
+        for (alert_budget, want) in [(true, 2), (false, 0)] {
+            let spent: UsageFn = Box::new(move |_| UsageLoadResult {
+                summary: Ok(UsageSummary { month: Some(month), budget: Some(100.0), ..summary() }),
+                warning: None,
+            });
+            let settings = Settings { alert_budget, ..only(&["codex"]) };
+            let (fake, service) = harness_with(Fake { usage: Some(spent), ..Fake::default() }, settings, None);
+            service.refresh(true);
+            service.refresh(true);
+            service.set_budget(Some(50.0));
+            assert_eq!(fake.alerts.lock().unwrap().len(), want);
+            assert_eq!(service.state().budget, Some(50.0));
+            fake.sync_fails.store(true, Ordering::SeqCst);
+            service.set_budget(None);
+            assert_eq!((service.state().budget, service.state().budget_error), (Some(50.0), Some("read-only".into())));
+        }
     }
 
     #[test]

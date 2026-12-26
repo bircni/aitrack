@@ -58,6 +58,9 @@ pub struct Settings {
     /// Alert when a weekly limit is about to reset mostly unused.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alert_unused: bool,
+    /// Alert when the monthly budget is almost or fully spent.
+    #[serde(default = "enabled", skip_serializing_if = "Clone::clone")]
+    pub alert_budget: bool,
     /// Share the settings that mean the same on every machine through the aitrack data repo.
     #[serde(rename = "syncSettings", default, skip_serializing_if = "std::ops::Not::not")]
     pub sync: bool,
@@ -94,6 +97,7 @@ impl Default for Settings {
             tray_colored: true,
             alert_threshold: DEFAULT_ALERT_THRESHOLD,
             alert_unused: false,
+            alert_budget: true,
             sync: false,
             renew_claude_login: false,
             shared_at: None,
@@ -114,6 +118,7 @@ const SHARED_KEYS: &[&str] = &[
     "trayWindow",
     "alertThreshold",
     "alertUnused",
+    "alertBudget",
 ];
 
 const THEMES: &[&str] = &["system", "light", "dark"];
@@ -123,6 +128,10 @@ const TRAY_WINDOWS: &[&str] = &["highest", "session", "weekly"];
 const TRAY_STYLES: &[&str] = &["icon", "bars"];
 pub const ALERT_THRESHOLDS: &[u32] = &[5, 10, 20, 30];
 const DEFAULT_ALERT_THRESHOLD: u32 = 10;
+
+const fn enabled() -> bool {
+    true
+}
 
 const fn default_alert_threshold() -> u32 {
     DEFAULT_ALERT_THRESHOLD
@@ -148,6 +157,7 @@ impl Settings {
         // A key the shared file lacks keeps this machine's value, so a default cannot be left out.
         shared.insert("alertThreshold".into(), self.alert_threshold.into());
         shared.insert("alertUnused".into(), self.alert_unused.into());
+        shared.insert("alertBudget".into(), self.alert_budget.into());
         for provider in shared.get_mut("providers").and_then(Value::as_array_mut).into_iter().flatten() {
             provider.as_object_mut().and_then(|provider| provider.shift_remove("label"));
         }
@@ -312,6 +322,7 @@ pub fn normalize_settings(input: &Value) -> Settings {
         tray_colored: boolean(field("trayColored"), d.tray_colored),
         alert_threshold: threshold(field("alertThreshold").and_then(Value::as_u64)),
         alert_unused: boolean(field("alertUnused"), d.alert_unused),
+        alert_budget: boolean(field("alertBudget"), d.alert_budget),
         sync,
         renew_claude_login: boolean(field("renewClaudeLogin"), d.renew_claude_login),
         shared_at: updated_at(field("sharedAt").and_then(Value::as_str), sync),
@@ -421,7 +432,8 @@ mod tests {
                 "trayProvider",
                 "trayWindow",
                 "alertThreshold",
-                "alertUnused"
+                "alertUnused",
+                "alertBudget"
             ]
         );
         assert_eq!(shared["providers"][0], json!({ "key": "claude_code", "enabled": true }));

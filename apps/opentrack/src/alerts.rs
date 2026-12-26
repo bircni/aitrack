@@ -1,9 +1,12 @@
+use aitrack_core::data::budget::{BudgetLevel, budget_status};
+use aitrack_core::display::format::fmt_usd_cost;
 use aitrack_core::quota::pacing::{PaceSeverity, project_pace, round_half_up};
 use aitrack_core::quota::{QuotaFormat, QuotaSnapshot};
-use aitrack_core::time::Clock;
+use aitrack_core::time::{Clock, from_millis, iso_millis};
 use indexmap::IndexMap;
 
 use crate::pace::{format_when, parse_ms};
+use crate::usage::MonthUsage;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alert {
@@ -105,6 +108,24 @@ pub fn due_alerts(
         }
     }
     alerts
+}
+
+/// Once per calendar month for each budget and level.
+pub fn budget_alert(clock: &Clock, month: &MonthUsage, budget: f64, fired: &FiredAlerts, now: f64) -> Option<Alert> {
+    let status = budget_status(month.spent, budget)?;
+    let title = match status.level {
+        BudgetLevel::Ok => return None,
+        BudgetLevel::Warn => "Monthly budget almost used up",
+        BudgetLevel::Over => "Monthly budget used up",
+    };
+    let key = format!("budget:{budget}:{:?}", status.level);
+    if is_live(clock, fired.get(&key), now) {
+        return None;
+    }
+    let next_month = clock.local_day(from_millis(now)?).month_start(1).date();
+    let resets_at = iso_millis(next_month.to_zoned_datetime(clock.zone().clone()).ok()?.timestamp());
+    let body = format!("{} of {} spent this month, estimated.", fmt_usd_cost(status.spent_usd), fmt_usd_cost(budget));
+    Some(Alert { key, resets_at, title: title.into(), body })
 }
 
 pub fn prune_fired(clock: &Clock, fired: &FiredAlerts, now: f64) -> FiredAlerts {
@@ -231,5 +252,24 @@ mod tests {
         let fired: FiredAlerts =
             [("old".into(), iso(NOW - 5.0 * 60_000.0 - 1.0)), ("grace".into(), iso(NOW - 1.0))].into_iter().collect();
         assert_eq!(prune_fired(&clock(), &fired, NOW).keys().collect::<Vec<_>>(), ["grace"]);
+    }
+
+    #[test]
+    fn alerts_once_a_month_for_each_budget_and_level() {
+        let zone = Clock::in_zone("Pacific/Kiritimati").unwrap();
+        let mut fired = FiredAlerts::new();
+        let mut due = |spent, budget, now| {
+            let month = MonthUsage { spent, ..MonthUsage::default() };
+            let alert = budget_alert(&zone, &month, budget, &fired, now)?;
+            fired.insert(alert.key, alert.resets_at.clone());
+            Some((alert.title, alert.resets_at))
+        };
+        let end = "2026-06-30T10:00:00.000Z";
+        assert_eq!(due(79.0, 100.0, NOW), None);
+        assert_eq!(due(80.0, 100.0, NOW), Some(("Monthly budget almost used up".into(), end.into())));
+        assert_eq!(due(90.0, 100.0, NOW), None);
+        assert_eq!(due(100.0, 100.0, NOW), Some(("Monthly budget used up".into(), end.into())));
+        assert_eq!(due(170.0, 200.0, NOW).map(|a| a.1), Some(end.into()), "a raised budget starts over");
+        assert_eq!(due(90.0, 100.0, NOW + 30.0 * 24.0 * HOUR).map(|a| a.1), Some("2026-07-31T10:00:00.000Z".into()));
     }
 }

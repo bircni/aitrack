@@ -8,6 +8,7 @@ use super::format::{
 };
 use super::limits::{compact, mark, provider_limits};
 use super::pages::{daily_chart, model_rows, share_of};
+use super::views::budget;
 use super::widgets::{bar, empty, fixed, link, section, spread, strong, text};
 use super::window::Page;
 use super::{Action, Frame, Model, app_notices, notices};
@@ -68,6 +69,7 @@ fn spend(ui: &mut Ui, model: &Model<'_>, frame: &Frame<'_>) {
         }
     });
     daily_chart(ui, &palette, state, STRIP_DAYS, 40.0, None);
+    budget(ui, &palette, state);
     let rows = model_rows(state, Period::Month);
     if !rows.is_empty() {
         spread(ui, text("Top models", 11.0, palette.ink2), text("30 days", 11.0, palette.ink2));
