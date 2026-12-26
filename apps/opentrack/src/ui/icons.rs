@@ -111,11 +111,7 @@ fn arc(from: (f32, f32), segment: &Arc, out: &mut Vec<(f32, f32)>) {
         let dot = ux * vx + uy * vy;
         let len = (ux * ux + uy * uy).sqrt() * (vx * vx + vy * vy).sqrt();
         let a = (dot / len).clamp(-1.0, 1.0).acos();
-        if ux * vy - uy * vx < 0.0 {
-            -a
-        } else {
-            a
-        }
+        if ux * vy - uy * vx < 0.0 { -a } else { a }
     };
     let start = angle(1.0, 0.0, (x1 - cx1) / rx, (y1 - cy1) / ry);
     let mut delta = angle((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx, (-y1 - cy1) / ry);
@@ -309,10 +305,8 @@ fn rasterize(lines: &Polylines, view: f32, size: usize) -> Vec<u8> {
         .flat_map(|line| {
             let closed = line.first() == line.last();
             let mut segments: Vec<_> = line.windows(2).map(|w| (w[0], w[1])).collect();
-            if !closed {
-                if let (Some(&a), Some(&b)) = (line.last(), line.first()) {
-                    segments.push((a, b));
-                }
+            if !closed && let (Some(&a), Some(&b)) = (line.last(), line.first()) {
+                segments.push((a, b));
             }
             segments
         })

@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn matches_the_typescript_library_for_every_fixture_id() {
+    fn matches_the_recording_for_every_fixture_id() {
         type Row = (String, String, String, String, String, Option<String>, String, String);
         let rows: Vec<Row> = serde_json::from_str(include_str!("../tests/fixtures/model-ids.json")).unwrap();
         for (id, tier, alias, version, effort, label, canonical, claude) in rows {

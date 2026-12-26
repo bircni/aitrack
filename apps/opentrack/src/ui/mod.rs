@@ -16,10 +16,10 @@ use std::sync::Arc;
 use aitrack_core::time::Clock;
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Mesh, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
 
-use self::format::{freshness_line, Period, UsageGrid};
+use self::format::{Period, UsageGrid, freshness_line};
 use self::icons::{Glyph, ProviderMarks};
 use self::theme::Palette;
-use self::widgets::{banner, closable_banner, icon_button, link, spin_angle, text, IconButton};
+use self::widgets::{IconButton, banner, closable_banner, icon_button, link, spin_angle, text};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::system::SettingErrors;
@@ -138,10 +138,11 @@ impl<K, V> Default for Memo<K, V> {
 
 impl<K: PartialEq, V> Memo<K, V> {
     pub fn get(&mut self, state: &Arc<AppState>, key: K, build: impl FnOnce() -> V) -> Rc<V> {
-        if let Some((held, held_key, value)) = &self.slot {
-            if Arc::ptr_eq(held, state) && *held_key == key {
-                return Rc::clone(value);
-            }
+        if let Some((held, held_key, value)) = &self.slot
+            && Arc::ptr_eq(held, state)
+            && *held_key == key
+        {
+            return Rc::clone(value);
         }
         let value = Rc::new(build());
         self.slot = Some((Arc::clone(state), key, Rc::clone(&value)));

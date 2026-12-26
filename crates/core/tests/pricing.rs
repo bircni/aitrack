@@ -1,4 +1,4 @@
-//! Costs against 4.x's, bit for bit, recorded before 4.x was removed.
+//! Costs against recordings from 4.x, bit for bit.
 #![expect(clippy::unwrap_used, reason = "fixture helpers: a broken fixture should fail the test outright")]
 
 use std::path::Path;
@@ -71,14 +71,13 @@ fn check(pricing: &ModelPricing, recorded: &str) {
 }
 
 #[test]
-fn bundled_tables_price_every_model_as_4x_does() {
-    // 4.x bundled no catalogs.
+fn bundled_tables_price_every_model_recorded() {
     let tables = ModelPricing::new(bundled_supplement(), Catalog::default(), Catalog::default());
     check(&tables, &fixture("costs-bundled.json"));
 }
 
 #[test]
-fn a_newer_pack_merges_and_fills_gaps_from_catalogs_as_4x_does() {
+fn a_newer_pack_merges_and_fills_gaps_from_catalogs_recorded() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("pack.json"),

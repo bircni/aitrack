@@ -47,7 +47,7 @@ impl Pricing {
     /// A downloaded pack over the bundled tables, which win while they are the newer ones.
     #[must_use]
     pub fn from_pack(pack: Pack) -> Self {
-        Self::new(merge_supplement(&bundled_supplement(), &pack.supplement, str::cmp), pack.litellm, pack.models_dev)
+        Self::new(merge_supplement(&bundled_supplement(), &pack.supplement), pack.litellm, pack.models_dev)
     }
 
     /// When the first-party rates were last changed.

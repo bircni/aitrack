@@ -1,4 +1,4 @@
-/// A failure as the user reads it: one message, like the errors 4.x throws.
+/// A failure as the user reads it: one message.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct Error(pub String);

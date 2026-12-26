@@ -3,12 +3,12 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use aitrack_core::data::types::MachineFile;
-use aitrack_core::providers::{provider_label, PROVIDERS};
+use aitrack_core::providers::{PROVIDERS, provider_label};
 use aitrack_core::quota::{QuotaError, QuotaErrorKind, QuotaResult, QuotaSnapshot};
-use aitrack_core::time::{from_js_millis, iso_millis, Clock};
+use aitrack_core::time::{Clock, from_millis, iso_millis};
 use indexmap::IndexMap;
 
-use crate::alerts::{due_alerts, prune_fired, Alert, AlertRules};
+use crate::alerts::{Alert, AlertRules, due_alerts, prune_fired};
 use crate::cache::CachedState;
 use crate::pace::parse_ms;
 use crate::settings::Settings;
@@ -78,7 +78,7 @@ fn providers_key(providers: &[String]) -> String {
 }
 
 fn iso(ms: f64) -> String {
-    iso_millis(from_js_millis(ms).unwrap_or_default())
+    iso_millis(from_millis(ms).unwrap_or_default())
 }
 
 struct Inner {
@@ -167,7 +167,7 @@ impl<D: Deps> QuotaService<D> {
 
     /// Saves what the user changed; the normalized settings come back.
     pub fn save_settings(&self, settings: Settings) -> Result<Settings, String> {
-        let now = from_js_millis(self.deps.now()).unwrap_or_default();
+        let now = from_millis(self.deps.now()).unwrap_or_default();
         let settings = {
             let mut inner = self.lock();
             let settings = settings.normalized().dated(&inner.settings, now);
@@ -400,10 +400,7 @@ impl<D: Deps> QuotaService<D> {
                     alerts
                 }
                 Err(error) => {
-                    #[expect(
-                        clippy::cast_precision_loss,
-                        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-                    )]
+                    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
                     let declared = error.retry_after_seconds.unwrap_or(0) as f64 * 1000.0;
                     runtime.next_attempt_at = now + retry_after_failure_ms(error.kind).max(declared);
                     // A signed-out provider's old numbers would be misleading, not just stale.
@@ -498,9 +495,9 @@ impl<D: Deps> QuotaService<D> {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
-    use std::sync::Arc;
 
     use aitrack_core::quota::{QuotaFormat, QuotaWindow};
 
@@ -958,11 +955,7 @@ mod tests {
                 }
                 settings.theme = if push { "light" } else { "dark" }.into();
                 settings.shared_at = Some("2026-06-01T11:00:00.000Z".into());
-                if push {
-                    Err("remote: permission denied".into())
-                } else {
-                    Ok(())
-                }
+                if push { Err("remote: permission denied".into()) } else { Ok(()) }
             })),
             ..Fake::default()
         };

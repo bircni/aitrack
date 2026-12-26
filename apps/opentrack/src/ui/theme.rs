@@ -78,11 +78,7 @@ pub const DARK: Palette = Palette {
 
 impl Palette {
     pub const fn for_dark(dark: bool) -> Self {
-        if dark {
-            DARK
-        } else {
-            LIGHT
-        }
+        if dark { DARK } else { LIGHT }
     }
 
     /// A provider's heatmap ramp, dimmest first, without the empty cell.

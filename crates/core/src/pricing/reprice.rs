@@ -66,14 +66,14 @@ fn reprice_provider_day(
         if counts.cost_usd.is_none_or(|stored| !approximately_equal(stored, cost))
             || counts.has_unpriced_tokens == Some(true)
         {
-            counts.set_cost(cost);
-            counts.clear_unpriced();
+            counts.cost_usd = Some(cost);
+            counts.has_unpriced_tokens = None;
             result.touched = true;
         }
     }
     let previous = day.totals.clone();
     if previous.has_unpriced_tokens == Some(true) && !day.by_model.values().any(has_unpriced_usage) {
-        day.totals.clear_unpriced();
+        day.totals.has_unpriced_tokens = None;
     }
     settle_total_cost(day);
     result.touched |= day.totals != previous;

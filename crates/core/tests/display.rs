@@ -1,5 +1,5 @@
-//! Terminal tables, CSV, heatmap figures, model names and the receipt PDF against 4.x, recorded before
-//! 4.x was removed; the PNG is checked for its size and cell colours.
+//! Terminal tables, CSV, heatmap figures, model names and the receipt PDF against
+//! recordings from 4.x; the PNG is checked for its size and cell colours.
 #![expect(clippy::unwrap_used, reason = "fixture helpers: a broken fixture should fail the test outright")]
 
 use std::collections::HashSet;
@@ -22,8 +22,10 @@ use aitrack_core::display::render_options::RenderOptions;
 use aitrack_core::display::style::{BOLD_WHITE, DIM, color_supported};
 use aitrack_core::display::tui::{render_tui_at, tui_stats_at};
 use aitrack_core::env::Env;
-use aitrack_core::js;
 use serde_json::Value;
+
+mod common;
+use common::same;
 
 fn expected() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/display/expected.json");
@@ -32,10 +34,6 @@ fn expected() -> Value {
 
 fn today() -> Day {
     Day::parse("2026-03-10").unwrap()
-}
-
-fn same(ours: &impl serde::Serialize, theirs: &Value, what: &str) {
-    assert_eq!(js::to_string(ours).unwrap(), js::to_string(theirs).unwrap(), "{what}");
 }
 
 fn u(v: &Value) -> u64 {
@@ -51,7 +49,7 @@ fn counts(v: &Value) -> TokenCounts {
     }
 }
 
-/// Day totals summed from the models in order, as the generator built 4.x's maps.
+/// Day totals summed from the models in order, as the recording did.
 fn provider_data(raw: &Value) -> ProviderData {
     raw.as_object()
         .unwrap()
@@ -93,7 +91,7 @@ fn year(v: &Value) -> Option<i16> {
 }
 
 #[test]
-fn names_models_as_4x_does() {
+fn names_models_recorded() {
     let expected = expected();
     for case in expected["names"].as_array().unwrap() {
         let id = case[0].as_str().unwrap();
@@ -103,7 +101,7 @@ fn names_models_as_4x_does() {
 }
 
 #[test]
-fn computes_intensity_dates_and_grids_as_4x_does() {
+fn computes_intensity_dates_and_grids_recorded() {
     let expected = expected();
     for case in expected["percentiles"].as_array().unwrap() {
         let values: Vec<u64> = case[0].as_array().unwrap().iter().map(u).collect();
@@ -125,7 +123,7 @@ fn computes_intensity_dates_and_grids_as_4x_does() {
 }
 
 #[test]
-fn summarises_providers_and_lays_them_out_as_4x_does() {
+fn summarises_providers_and_lays_them_out_recorded() {
     let expected = expected();
     let data = provider_data(&expected["data"]);
     let grid: HashSet<Day> = build_date_grid(None, today()).into_iter().flatten().flatten().collect();
@@ -156,7 +154,7 @@ fn summarises_providers_and_lays_them_out_as_4x_does() {
 }
 
 #[test]
-fn renders_the_stats_table_as_4x_does() {
+fn renders_the_stats_table_recorded() {
     let expected = expected();
     let data = provider_data(&expected["data"]);
     for case in expected["tui"].as_array().unwrap() {
@@ -250,7 +248,7 @@ fn report(v: &Value) -> UsageReport {
 }
 
 #[test]
-fn writes_csv_as_4x_does() {
+fn writes_csv_recorded() {
     let expected = expected();
     for (i, theirs) in expected["reports"].as_array().unwrap().iter().enumerate() {
         assert_eq!(render_usage_report_csv(&report(theirs)), expected["csv"][i].as_str().unwrap(), "report {i}");
@@ -287,7 +285,7 @@ fn pdf_marks(pdf: &[u8]) -> (f64, Vec<Value>, Vec<f64>, String) {
 }
 
 #[test]
-fn lays_out_the_receipt_as_4x_does() {
+fn lays_out_the_receipt_recorded() {
     let expected = expected();
     let generated =
         "2026-03-10T12:34:56Z".parse::<jiff::Timestamp>().unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC);
@@ -314,7 +312,7 @@ fn lays_out_the_receipt_as_4x_does() {
 
 #[cfg(feature = "render")]
 #[test]
-fn draws_the_heatmap_cells_where_4x_does() {
+fn draws_the_heatmap_cells_where_recorded() {
     use aitrack_core::display::render_png::render_to_png_at;
 
     let expected = expected();

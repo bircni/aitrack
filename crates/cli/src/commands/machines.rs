@@ -35,10 +35,7 @@ struct MachineSummary {
     last_day: Option<String>,
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 pub fn run(core: &Core, json: bool) -> Outcome {
     let machines = load_reported_machines(core)?;
     if machines.is_empty() {

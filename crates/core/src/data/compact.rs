@@ -29,7 +29,7 @@ fn compact_provider_day(pricing: &ModelPricing, provider: &str, date: Day, day: 
     for (model, counts) in &day.by_model {
         match resolve_model_cost(pricing, provider, model, counts, Some(&date), PriceMode::Merge, None) {
             Some(cost) => {
-                totals.set_cost(totals.cost_usd.unwrap_or(0.0) + cost);
+                totals.cost_usd = Some(totals.cost_usd.unwrap_or(0.0) + cost);
                 if counts.cost_usd.is_some() && counts.has_unpriced_tokens == Some(true) {
                     totals.has_unpriced_tokens = Some(true);
                 }

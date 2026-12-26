@@ -33,21 +33,18 @@ const LEVEL: PaceProjection = PaceProjection {
     run_out_at: None,
 };
 
-/// JS `Math.round`: halves go up; `x + 0.5` would round 0.49999999999999994 up as well.
+/// Halves go up; `x + 0.5` would round 0.49999999999999994 up as well.
 #[must_use]
-pub fn js_round(x: f64) -> f64 {
+pub fn round_half_up(x: f64) -> f64 {
     let floor = x.floor();
     if x - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 #[must_use]
 pub fn project_pace(window: &QuotaWindow, now_ms: f64) -> PaceProjection {
     let used = clamp_percent(window.used_percent);
-    if js_round(used) >= 100.0 {
+    if round_half_up(used) >= 100.0 {
         return PaceProjection {
             severity: PaceSeverity::Spent,
             projected_used_percent: Some(100.0),
@@ -86,7 +83,8 @@ pub fn project_pace(window: &QuotaWindow, now_ms: f64) -> PaceProjection {
         return LEVEL;
     }
     if projected <= 100.0 {
-        let severity = if js_round(100.0 - projected) >= 1.0 { PaceSeverity::Close } else { PaceSeverity::RunningOut };
+        let severity =
+            if round_half_up(100.0 - projected) >= 1.0 { PaceSeverity::Close } else { PaceSeverity::RunningOut };
         return PaceProjection {
             severity,
             projected_used_percent: Some(projected),

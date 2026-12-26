@@ -20,10 +20,7 @@ pub fn percentile(values: &[u64], p: f64) -> u64 {
 
 #[must_use]
 pub fn token_intensity_level(tokens: u64, max: u64) -> u8 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     intensity_level(tokens as f64, max as f64)
 }
 

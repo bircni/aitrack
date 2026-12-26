@@ -5,8 +5,8 @@ use eframe::egui::{
     Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 
-use super::icons::{paint_glyph, square, Glyph};
-use super::theme::{bold, Palette};
+use super::icons::{Glyph, paint_glyph, square};
+use super::theme::{Palette, bold};
 
 pub fn text(value: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(value).font(FontId::new(size, FontFamily::Proportional)).color(color)

@@ -1,5 +1,5 @@
 //! `aitrack report --pdf`: a narrow one-page receipt in the standard-14 Courier fonts, laid out as pdfkit
-//! lays it out so lines wrap and truncate where 4.x's did.
+//! lays it out so lines wrap and truncate at fixed widths.
 
 use std::fmt::Write as _;
 
@@ -8,8 +8,7 @@ use jiff::{Timestamp, ZonedDateTime};
 
 use super::format::{fmt, fmt_usd_cost, unpriced_footnote};
 use crate::data::usage_report::UsageReport;
-use crate::js::{is_space, number_to_string};
-use crate::quota::pacing::js_round;
+use crate::quota::pacing::round_half_up;
 
 const PAGE_WIDTH: f64 = 360.0;
 const MARGIN: f64 = 22.0;
@@ -93,7 +92,7 @@ fn pdf_number(n: f64) -> f64 {
 }
 
 fn number(n: f64) -> String {
-    number_to_string(js_round(n * 1e6) / 1e6)
+    (round_half_up(n * 1e6) / 1e6).to_string()
 }
 
 /// The `WinAnsi` code pdfkit writes for a UTF-16 unit.
@@ -464,7 +463,7 @@ impl Layout {
 
 /// `/\s+$/` removed.
 fn trim_end(units: &mut Vec<u16>) {
-    while units.last().is_some_and(|&u| char::from_u32(u32::from(u)).is_some_and(is_space)) {
+    while units.last().is_some_and(|&u| char::from_u32(u32::from(u)).is_some_and(char::is_whitespace)) {
         units.pop();
     }
 }
@@ -473,10 +472,7 @@ fn price_cell(has_cost: bool, cost: f64) -> String {
     if has_cost { fmt_usd_cost(cost) } else { "-".to_owned() }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn tokens(n: u64) -> String {
     fmt(n as f64)
 }

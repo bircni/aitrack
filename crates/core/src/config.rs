@@ -6,9 +6,9 @@ use serde_json::{Map, Value};
 use crate::data::messages::{INIT_HINT, NO_CONFIG_MESSAGE};
 use crate::fs::{is_missing_path, write_file_atomic};
 use crate::machine_id::normalize_machine_id;
-use crate::{js, machine_id};
+use crate::{json, machine_id};
 
-/// `~/.config/aitrack/config.json`, in the key order 4.x writes it.
+/// `~/.config/aitrack/config.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
@@ -115,7 +115,7 @@ pub fn save_config(path: &Path, config: &Config) -> Result<(), ConfigError> {
         Err(error) if is_missing_path(&error) => (path.to_owned(), None),
         Err(source) => return Err(ConfigError::Write { path: path.to_owned(), source }),
     };
-    let json = js::stringify_pretty(&config);
+    let json = json::to_string_pretty(&config);
     write_file_atomic(&target, &json, mode).map_err(|source| ConfigError::Write { path: target, source })
 }
 
@@ -219,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_bytes_4x_writes_and_reads_them_back() {
+    fn writes_a_config_and_reads_it_back() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested").join("config.json");
         let config = Config {
@@ -236,7 +236,7 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             "{\n  \"repoUrl\": \"git@github.com:test/repo.git\",\n  \"machineId\": \"Work Laptop_01.2\",\n  \
              \"claudeProjectsDir\": \"/data/claude-a,/data/claude-b\",\n  \"codexSessionsDir\": \"/data/codex\",\n  \
-             \"budget\": {\n    \"monthlyUSD\": 5\n  },\n  \"compactAfterDays\": 90\n}"
+             \"budget\": {\n    \"monthlyUSD\": 5.0\n  },\n  \"compactAfterDays\": 90\n}"
         );
         let loaded = load_config(&path).unwrap();
         assert_eq!(loaded.machine_id.as_deref(), Some("Work Laptop_01.2"));

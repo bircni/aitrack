@@ -1,4 +1,4 @@
-//! The encrypted machine-file envelope 4.x writes: AES-256-GCM with a scrypt key.
+//! The encrypted machine-file envelope: AES-256-GCM with a scrypt key.
 
 use aes_gcm::aead::{AeadInOut, Nonce, Tag};
 use aes_gcm::{Aes256Gcm, KeyInit};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::env::Env;
-use crate::js;
+use crate::json;
 
 pub const ENCRYPTION_PASSPHRASE_ENV: &str = "AITRACK_ENCRYPTION_PASSPHRASE";
 const FORMAT: &str = "aitrack-aes-256-gcm-scrypt-v1";
@@ -91,7 +91,7 @@ pub fn encrypt_text(plaintext: &str, passphrase: &str) -> Result<String, NoRando
         tag: STANDARD.encode(tag),
         data: STANDARD.encode(data),
     };
-    Ok(js::stringify_pretty(&envelope))
+    Ok(json::to_string_pretty(&envelope))
 }
 
 fn decode(value: Option<&Value>, bytes: Option<usize>) -> Result<Vec<u8>, DecryptError> {
@@ -130,7 +130,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn round_trips_through_the_4x_envelope_shape() {
+    fn round_trips_through_the_envelope() {
         let envelope = encrypt_text("{\n  \"hello\": \"wörld\"\n}", "pass phrase ").unwrap();
         let value: Value = serde_json::from_str(&envelope).unwrap();
         let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();

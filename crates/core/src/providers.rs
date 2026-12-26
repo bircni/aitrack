@@ -1,7 +1,6 @@
 //! The providers aitrack knows, in display order; every other list of providers derives from this.
 
 use crate::data::types::ProviderData;
-use crate::js::locale_compare;
 
 pub struct Descriptor {
     /// As used in the data files.
@@ -58,7 +57,7 @@ pub fn cost_column_label(key: &str, uppercase: bool) -> String {
 /// A user-supplied name (any case, friendly aliases) as its canonical key.
 #[must_use]
 pub fn normalize_provider_key(input: &str) -> Option<&'static str> {
-    let name = crate::js::trim(input).to_lowercase();
+    let name = input.trim().to_lowercase();
     PROVIDERS.iter().find(|p| p.aliases.contains(&name.as_str())).map(|p| p.key)
 }
 
@@ -84,7 +83,7 @@ pub fn sort_provider_keys(keys: &[String]) -> Vec<String> {
     let rank = |key: &str| PROVIDERS.iter().position(|p| p.key == key);
     let mut sorted = keys.to_vec();
     sorted.sort_by(|a, b| match (rank(a), rank(b)) {
-        (None, None) => locale_compare(a, b),
+        (None, None) => a.cmp(b),
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (Some(_), None) => std::cmp::Ordering::Less,
         (Some(x), Some(y)) => x.cmp(&y),

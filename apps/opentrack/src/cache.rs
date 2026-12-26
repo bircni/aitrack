@@ -11,7 +11,7 @@ use crate::alerts::FiredAlerts;
 use crate::pace::parse_ms;
 use crate::state::{MachineUsage, ProjectUsageEntry, ProjectUsages, ProviderUsage, ProviderUsages, UsageSummary};
 
-/// 4.x's sidecar wrote this format; anything else is ignored.
+/// A cache in any other format is ignored.
 pub const CACHE_FORMAT: u64 = 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -39,7 +39,7 @@ pub fn cache_json(cache: &CachedState) -> String {
         #[serde(flatten)]
         cache: &'a CachedState,
     }
-    aitrack_core::js::stringify(&File { format: CACHE_FORMAT, cache })
+    aitrack_core::json::to_string(&File { format: CACHE_FORMAT, cache })
 }
 
 fn finite(value: Option<&Value>) -> bool {
@@ -226,10 +226,7 @@ fn normalize_cached_state(clock: &Clock, raw: &Map<String, Value>) -> CachedStat
 
 pub fn load_cached_state(clock: &Clock, input: &Value) -> CachedState {
     let empty = Map::new();
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
     let current = |v: &&Map<String, Value>| v.get("format").and_then(Value::as_f64) == Some(CACHE_FORMAT as f64);
     let raw = input.as_object().filter(current);
     normalize_cached_state(clock, raw.unwrap_or(&empty))
@@ -257,9 +254,8 @@ mod tests {
         })
     }
 
-    /// As JSON reads it back, so `10.0` and `10` compare equal.
     fn load(value: &Value) -> Value {
-        serde_json::from_str(&aitrack_core::js::to_string(&load_cached_state(&clock(), value)).unwrap()).unwrap()
+        crate::goldens::whole_numbers(serde_json::to_value(load_cached_state(&clock(), value)).unwrap())
     }
 
     #[test]

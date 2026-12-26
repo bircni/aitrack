@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io;
 use std::path::Path;
 
@@ -6,12 +7,20 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::jsonl::{Carry, Filter, for_each_object};
+use super::lenient::{Lenient, parse_object};
 use super::log_values::{is_optional_token_count, log_cwd, log_day, log_model, tokens_or_zero};
 use crate::data::model_id::canonicalize_claude_model_id;
 use crate::data::types::TokenCounts;
 use crate::day::Day;
-use crate::js::{Lenient, parse_object, template_string};
 use crate::time::Clock;
+
+fn id_text(id: Option<&Value>) -> Cow<'_, str> {
+    match id {
+        None | Some(Value::Null) => Cow::Borrowed(""),
+        Some(Value::String(text)) => Cow::Borrowed(text),
+        Some(other) => Cow::Owned(other.to_string()),
+    }
+}
 
 /// One counted message, before pricing and project attribution.
 #[derive(Clone, Debug, PartialEq)]
@@ -163,7 +172,7 @@ pub fn scan_claude_file(path: &Path, clock: &Clock, chunk_bytes: usize) -> io::R
         let model =
             claude_billed_model(log_model(message.model.as_ref()).unwrap_or("unknown"), usage.is_fast(), &counts);
         // No id to dedupe on: count the row. A known id keeps the fullest record in this file.
-        let key = format!("{}:{}", template_string(message.id.as_ref()), template_string(line.request_id.as_ref()));
+        let key = format!("{}:{}", id_text(message.id.as_ref()), id_text(line.request_id.as_ref()));
         if key == ":" {
             unkeyed.push(ScannedClaudeMessage { key: None, date, model, counts, cwd: cwd.clone() });
             return;

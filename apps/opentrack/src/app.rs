@@ -2,8 +2,8 @@
 //! what the UI asks for.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use aitrack_core::output::Level;
@@ -15,15 +15,15 @@ use crate::background::{Background, Event, TrayImage};
 use crate::instance::{Listener, Request};
 use crate::panel::{PanelState, ToggleAction};
 use crate::platform;
-use crate::position::{window_bounds, Rect};
+use crate::position::{Rect, window_bounds};
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::system::{notify, open_dashboard, open_release_notes, SettingErrors, System};
+use crate::system::{SettingErrors, System, notify, open_dashboard, open_release_notes};
 use crate::tray::Tray;
 use crate::ui::format::refresh_outcome;
 use crate::ui::icons::ProviderMarks;
-use crate::ui::theme::{install_fonts, Palette};
-use crate::ui::{draw, Action, Model, Screen, UpdateCheck, UpdateStatus, View, INITIAL_HEIGHT, WIDTH};
+use crate::ui::theme::{Palette, install_fonts};
+use crate::ui::{Action, INITIAL_HEIGHT, Model, Screen, UpdateCheck, UpdateStatus, View, WIDTH, draw};
 use crate::updater::Updater;
 
 /// How long the footer shows the outcome of a sync the user started.
@@ -430,10 +430,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         let palette = Palette::for_dark(ctx.theme() == egui::Theme::Dark);
         let clock = Clock::system(); // Each frame, so a changed system zone shows without a restart.
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
         let now = clock.now().as_millisecond() as f64;
         let (actions, height) = {
             let model = Model {

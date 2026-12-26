@@ -6,11 +6,11 @@ use eframe::egui::{
 
 use super::dashboard::mark;
 use super::format::INIT_HINT;
-use super::icons::{paint_glyph, square, Glyph};
-use super::theme::{bold, Palette};
-use super::widgets::{icon_button, link, paint_focus, segmented, strong, switch, text, IconButton};
+use super::icons::{Glyph, paint_glyph, square};
+use super::theme::{Palette, bold};
+use super::widgets::{IconButton, icon_button, link, paint_focus, segmented, strong, switch, text};
 use super::{Action, Frame, Model, Screen, UpdateCheck, View};
-use crate::settings::{Settings, ALERT_THRESHOLDS};
+use crate::settings::{ALERT_THRESHOLDS, Settings};
 use crate::whats_new;
 
 const ROW_HEIGHT: f32 = 32.0;

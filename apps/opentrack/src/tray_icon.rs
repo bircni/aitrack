@@ -1,12 +1,11 @@
 use std::f64::consts::PI;
 
-use aitrack_core::js::number_to_string;
-use aitrack_core::quota::pacing::{js_round, project_pace};
-use aitrack_core::quota::{clamp_percent, QuotaWindow};
+use aitrack_core::quota::pacing::{project_pace, round_half_up};
+use aitrack_core::quota::{QuotaWindow, clamp_percent};
 use aitrack_core::time::Clock;
 use serde::Serialize;
 
-use crate::pace::{has_reset, meter_tone, Tone};
+use crate::pace::{Tone, has_reset, meter_tone};
 use crate::state::ProviderState;
 
 const fn tone_rgb(tone: Tone) -> [u8; 3] {
@@ -52,7 +51,7 @@ fn pick_window<'a>(windows: &[&'a QuotaWindow], choice: &str) -> Option<&'a Quot
 }
 
 fn percent(value: f64) -> String {
-    number_to_string(js_round(value))
+    round_half_up(value).to_string()
 }
 
 /// One picture for the tray icon: the chosen provider (or the most used one) and window. With
@@ -96,7 +95,7 @@ pub fn summarize_tray(clock: &Clock, providers: &[ProviderState], now: f64, choi
 const SUBSAMPLES: u32 = 4; // Per axis: smooth wedge edges once Windows scales the icon down.
 const EMPTY_ALPHA: f64 = 0.28;
 
-/// V8's `Math.hypot`, so a point on an edge falls on the same side as it did in 4.x.
+/// Scaled first, so a point on an edge falls on the same side on every platform.
 fn hypot(x: f64, y: f64) -> f64 {
     let (x, y) = (x.abs(), y.abs());
     if x.is_infinite() || y.is_infinite() {
@@ -137,11 +136,7 @@ fn shape_alpha(dx: f64, dy: f64, shape: &IconShape) -> f64 {
         return 0.0;
     }
     let angle = (dx.atan2(-dy) + 2.0 * PI) % (2.0 * PI);
-    if angle < shape.sweep {
-        1.0
-    } else {
-        EMPTY_ALPHA
-    }
+    if angle < shape.sweep { 1.0 } else { EMPTY_ALPHA }
 }
 
 fn bar_alpha(x: f64, y: f64, size: f64, height: f64, bar: Option<&TrayBar>) -> f64 {
@@ -153,11 +148,7 @@ fn bar_alpha(x: f64, y: f64, size: f64, height: f64, bar: Option<&TrayBar>) -> f
     if hypot(x - nearest_x, y - radius) > radius {
         return 0.0;
     }
-    if x < left + (clamp_percent(bar.used_percent) / 100.0) * (right - left) {
-        1.0
-    } else {
-        EMPTY_ALPHA
-    }
+    if x < left + (clamp_percent(bar.used_percent) / 100.0) * (right - left) { 1.0 } else { EMPTY_ALPHA }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,7 +223,7 @@ pub fn render_tray_icon(size: u32, used_percent: f64, tone: Tone, appearance: &T
             }
             let offset = ((y * size + x) * 4) as usize;
             pixels[offset..offset + 3].copy_from_slice(&rgb);
-            pixels[offset + 3] = js_round((alpha / f64::from(SUBSAMPLES * SUBSAMPLES)) * 255.0) as u8;
+            pixels[offset + 3] = round_half_up((alpha / f64::from(SUBSAMPLES * SUBSAMPLES)) * 255.0) as u8;
         }
     }
     pixels
@@ -243,7 +234,7 @@ mod tests {
     use aitrack_core::quota::{QuotaFormat, QuotaSnapshot};
 
     use super::*;
-    use crate::alerts::fixtures::{iso, session_window, snapshot, NOW};
+    use crate::alerts::fixtures::{NOW, iso, session_window, snapshot};
 
     const AUTO: TrayChoice<'static> = TrayChoice { provider: "auto", window: "highest", style: "icon" };
 

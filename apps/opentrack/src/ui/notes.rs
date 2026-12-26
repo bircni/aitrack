@@ -4,9 +4,9 @@ use eframe::egui::{self, Frame as EguiFrame, Margin, Ui};
 
 use super::icons::Glyph;
 use super::settings_screen::{group, rule};
-use super::widgets::{icon_button, link, strong, text, IconButton};
+use super::widgets::{IconButton, icon_button, link, strong, text};
 use super::{Action, Frame, View};
-use crate::whats_new::{current, VERSION};
+use crate::whats_new::{VERSION, current};
 
 pub fn show(ui: &mut Ui, view: &mut View, frame: &mut Frame<'_>) {
     let palette = frame.palette;

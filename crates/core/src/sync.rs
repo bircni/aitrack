@@ -15,7 +15,7 @@ use crate::data::types::{DayMap, MachineFile};
 use crate::error::{Error, Result};
 use crate::git::remote::{differing_origin, origin_mismatch_message};
 use crate::git::{Git, RepoGuard, commit_and_push, is_cloned, pull, push_pending_commits};
-use crate::js;
+use crate::json;
 use crate::machine_id::machine_data_filename;
 use crate::pricing::ReaderPricing;
 use crate::pricing::cost::{FallbackCollector, PriceMode, price_model_cost};
@@ -311,7 +311,7 @@ fn push_local_usage(
     let normalized_existing = existing.as_ref().map(canonical_days);
     // Usage only: lastUpdated and the schema header alone are not worth a commit.
     let encryption_change = raw.is_some() && encrypted_now != encrypt;
-    let unchanged = js::stringify(&normalized_existing) == js::stringify(&outgoing);
+    let unchanged = json::to_string(&normalized_existing) == json::to_string(&outgoing);
     if !encryption_change && unchanged {
         let pushed = if options.dry_run {
             false

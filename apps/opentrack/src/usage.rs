@@ -2,15 +2,16 @@
 
 use std::time::Duration;
 
+use aitrack_core::Core;
 use aitrack_core::config::resolve_machine_id;
 use aitrack_core::data::aggregate::has_unpriced_usage;
 use aitrack_core::data::local_data::build_machine_data;
 use aitrack_core::data::project_usage::ProjectBreakdown;
 use aitrack_core::data::types::MachineFile;
-use aitrack_core::data::usage_data::{is_cloned, load_merged_provider_data, merge_usage_sources, ZonedUsageData};
+use aitrack_core::data::usage_data::{ZonedUsageData, is_cloned, load_merged_provider_data, merge_usage_sources};
 use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
 use aitrack_core::data::usage_report::{
-    build_project_breakdown, build_usage_report, ReportContext, ReportOptions, UsageReport,
+    ReportContext, ReportOptions, UsageReport, build_project_breakdown, build_usage_report,
 };
 use aitrack_core::data::wrapped::{wrapped, wrapped_years};
 use aitrack_core::git::pull;
@@ -18,7 +19,6 @@ use aitrack_core::pricing::model_pricing::ModelPricing;
 use aitrack_core::providers::PROVIDERS;
 use aitrack_core::sync::read_local_provider_maps;
 use aitrack_core::time::Clock;
-use aitrack_core::Core;
 use jiff::Timestamp;
 
 use crate::state::{
@@ -31,10 +31,7 @@ const TREND_DAYS: i64 = 126;
 
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn period_for(report: Option<&UsageReport>, key: &str) -> PeriodUsage {
     let Some(provider) = report.and_then(|r| r.providers.iter().find(|p| p.key == key)) else {
         return PeriodUsage::default();
@@ -97,10 +94,7 @@ fn provider_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData, dates: 
     providers
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "counts and millisecond times stay far below 2^53, like the JavaScript numbers 4.x used"
-)]
+#[expect(clippy::cast_precision_loss, reason = "counts and millisecond times stay far below 2^53")]
 fn project_entries(breakdown: Option<ProjectBreakdown>) -> Vec<ProjectUsageEntry> {
     let Some(breakdown) = breakdown else { return Vec::new() };
     breakdown

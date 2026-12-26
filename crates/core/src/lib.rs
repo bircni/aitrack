@@ -9,7 +9,7 @@ pub mod error;
 pub mod fs;
 pub mod git;
 pub mod http;
-pub mod js;
+pub mod json;
 pub mod machine_id;
 pub mod output;
 pub mod pricing;
@@ -37,7 +37,7 @@ use crate::pricing::store::PricingStore;
 use crate::store::validate::Diagnostic;
 use crate::time::Clock;
 
-/// Lower-case hex, as `digest('hex')` writes it.
+/// Lower-case hex.
 #[must_use]
 pub fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
@@ -64,8 +64,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Everything the core reads from outside: environment, clock and output.
 ///
-/// The CLI builds one per run; the desktop app keeps one for its lifetime, so state that 4.x kept in
-/// module globals (caches, retry windows, warnings already shown) lives here.
+/// The CLI builds one per run; the desktop app keeps one for its lifetime, so its state
+/// (caches, retry windows, warnings already shown) lives here.
 pub struct Core {
     pub env: Env,
     pub paths: Paths,

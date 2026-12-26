@@ -38,8 +38,7 @@ crates/
       git/, sync.rs   The data repo: clone, pull, rebase, push
       quota/          Live limits per provider
       display/        Terminal table, TUI, CSV, PDF, and the PNG heatmap (feature `render`)
-      js/             Number formatting, collation and JSON as JavaScript does, so files other 5.x versions read stay byte-compatible
-    tests/fixtures/   Golden outputs recorded from 4.x (see its README)
+    tests/fixtures/   Golden outputs (see its README)
   pricing/            aitrack-pricing, published to crates.io: tables, catalogs and the rate lookup
     tables/           claude.json, codex.json: editable first-party rates
     snapshot/         litellm.json, models_dev.json: the catalogs as bundled

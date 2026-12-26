@@ -1,4 +1,4 @@
-//! Option parsers shared by the report commands, with 4.x's messages.
+//! Option parsers shared by the report commands.
 
 use aitrack_core::data::usage_periods::{invalid_date_message, parse_positive_integer};
 use aitrack_core::day::Day;
@@ -25,12 +25,9 @@ impl std::ops::Deref for Providers {
 
 pub fn parse_providers(value: &str) -> Result<Providers, String> {
     let mut keys: Vec<String> = Vec::new();
-    for name in value.split(',').map(aitrack_core::js::trim).filter(|n| !n.is_empty()) {
-        let key = normalize_provider_key(name).ok_or_else(|| {
-            // Scripts written for 4.x and 5.0 still pass it.
-            let removed = if name.eq_ignore_ascii_case("cursor") { " Cursor support was removed." } else { "" };
-            format!("Invalid provider: \"{name}\".{removed} Expected one of: {}.", provider_names())
-        })?;
+    for name in value.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let key = normalize_provider_key(name)
+            .ok_or_else(|| format!("Invalid provider: \"{name}\". Expected one of: {}.", provider_names()))?;
         if !keys.iter().any(|k| k == key) {
             keys.push(key.to_owned());
         }

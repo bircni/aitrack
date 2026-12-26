@@ -1,4 +1,4 @@
-//! This machine's file: built from the logs, laid over what is persisted, in the order 4.x writes it.
+//! This machine's file: built from the logs, laid over what is persisted.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,17 +10,12 @@ use crate::data::types::{
     CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, DayMap, MachineDays, MachineFile, ProviderDay, TokenCounts,
 };
 use crate::day::Day;
-use crate::js::locale_compare;
 use crate::pricing::model_pricing::ModelPricing;
 use crate::time::{UNKNOWN_TIMEZONE, iso_millis};
 
 /// The fields a machine file stores, in its key order; `hasUnpricedTokens` only when true.
 fn token_count_fields(counts: &TokenCounts) -> TokenCounts {
-    TokenCounts {
-        has_unpriced_tokens: (counts.has_unpriced_tokens == Some(true)).then_some(true),
-        unpriced_before_cost: false,
-        ..counts.clone()
-    }
+    TokenCounts { has_unpriced_tokens: (counts.has_unpriced_tokens == Some(true)).then_some(true), ..counts.clone() }
 }
 
 /// Sorted by key, so the serialized file does not change when only the read order did.
@@ -29,7 +24,7 @@ fn sorted_counts(by_key: Option<&CountsByKey>) -> Option<CountsByKey> {
     if entries.is_empty() {
         return None;
     }
-    entries.sort_by(|a, b| locale_compare(a.0, b.0));
+    entries.sort_by(|a, b| a.0.cmp(b.0));
     Some(entries.into_iter().map(|(k, v)| (k.clone(), token_count_fields(v))).collect())
 }
 
@@ -128,7 +123,7 @@ pub fn merge_persisted_days(persisted: Option<&MachineDays>, fresh: &MachineDays
         }
         providers.values_mut().for_each(settle_total_cost);
         let mut sorted: Vec<(String, ProviderDay)> = providers.into_iter().collect();
-        sorted.sort_by(|a, b| locale_compare(&a.0, &b.0));
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
         days.insert(date, sorted.into_iter().collect());
     }
     days

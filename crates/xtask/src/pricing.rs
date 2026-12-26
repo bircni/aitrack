@@ -1,12 +1,11 @@
 //! The pricing pack the `pricing` branch publishes, built from the tables and the `LiteLLM` and
-//! `models.dev` catalogs, in the bytes 4.x wrote.
+//! `models.dev` catalogs, in the layout installed releases read.
 
 use std::path::Path;
 use std::time::Duration;
 
 use aitrack_core::data::model_id::model_family_version;
 use aitrack_core::http::{HttpClient, Request};
-use aitrack_core::js::{locale_compare, number_to_string};
 use aitrack_core::pricing::catalog::{Catalog, ModelRates, find_catalog_rates, parse_compact_catalog};
 use aitrack_core::pricing::rates::CACHE_READ_RATE_MULTIPLIER;
 use aitrack_core::time::{Clock, iso_millis};
@@ -75,7 +74,6 @@ fn litellm_rates(entry: &Map<String, Value>) -> Option<Value> {
     let cache_write = amount(entry.get("cache_creation_input_token_cost"));
     let cache_read = amount(entry.get("cache_read_input_token_cost"));
     let fast = entry.get("provider_specific_entry").and_then(|s| amount(s.get("fast"))).unwrap_or(1.0);
-    // Defaults apply per token, then scale, in 4.x's order.
     let mut rates = compact_rates(
         input * 1e6,
         output * 1e6,
@@ -119,7 +117,7 @@ fn keeps_litellm_key(key: &str) -> bool {
         || (bytes.len() >= 2 && bytes[0] == b'o' && (b'1'..=b'9').contains(&bytes[1]))
 }
 
-/// Models sorted as `localeCompare` sorts them, under the time they were read.
+/// Models sorted by key, under the time they were read.
 fn compact_catalog(models: Vec<(String, Value)>, retrieved_at: &str, feed: &str) -> Result<Value> {
     let mut deduped: Vec<(String, Value)> = Vec::with_capacity(models.len());
     for (key, rates) in models {
@@ -131,7 +129,7 @@ fn compact_catalog(models: Vec<(String, Value)>, retrieved_at: &str, feed: &str)
     if deduped.is_empty() {
         return Err(format!("{feed} feed produced no usable entries"));
     }
-    deduped.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    deduped.sort_by(|(a, _), (b, _)| a.cmp(b));
     Ok(json!({ "retrievedAt": retrieved_at, "models": Map::from_iter(deduped) }))
 }
 
@@ -245,7 +243,7 @@ impl Tables {
             "comment": "First-party pricing from tables/*.json. Catalogs supply additional models.",
             "claude": pick(&self.claude, &["models", "overrides", "familyFallback"]),
             "codex": pick(&self.codex, &["current", "historical", "overrides", "familyFallback"]),
-            // 4.x and 5.0 reject a supplement without this section; empty, they keep their bundled rates.
+            // Releases before 6.0 reject a supplement without this section; empty, they keep their bundled rates.
             "cursor": { "models": {}, "fastMultipliers": {}, "aliases": [] },
         }))
     }
@@ -315,11 +313,7 @@ pub enum Finding {
 }
 
 pub fn summary(row: &Value) -> String {
-    format!(
-        "${}/${}",
-        number_to_string(field(row, "inputPerMillion")),
-        number_to_string(field(row, "outputPerMillion"))
-    )
+    format!("${}/${}", field(row, "inputPerMillion"), field(row, "outputPerMillion"))
 }
 
 /// Each row of `table` against the catalogs, in table order.
@@ -372,18 +366,16 @@ pub fn missing_models(
             missing.push((id.to_owned(), rates));
         }
     }
-    missing.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    missing.sort_by(|(a, _), (b, _)| a.cmp(b));
     missing
 }
 
 #[cfg(test)]
 mod tests {
-    use aitrack_core::js::to_string_pretty;
-
     use super::*;
 
     #[test]
-    fn compacts_litellm_as_4x_did() {
+    fn compacts_litellm_recorded() {
         let root = json!({
             "sample_spec": { "input_cost_per_token": 1 },
             "bedrock/eu.claude": { "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6 },
@@ -400,15 +392,14 @@ mod tests {
         });
         let compact = compact_litellm(root.as_object().unwrap(), "2026-01-01T00:00:00.000Z").unwrap();
         assert_eq!(
-            to_string_pretty(&compact["models"]).unwrap(),
-            to_string_pretty(&json!({
+            crate::pretty(&compact["models"]),
+            crate::pretty(&json!({
                 "anthropic/claude-x": { "i": 3, "o": 15, "cw": 3.75, "cr": 0.3, "ia": 6 },
                 "claude-x": { "i": 3, "o": 15, "cw": 3, "cr": 0.3, "fast": 6, "cwe": false },
                 "gemini/g": { "i": 1, "o": 2, "cw": 1, "cr": 0.5 },
                 "mistral/m-latest": { "i": 1, "o": 2, "cw": 1, "cr": 0.5 },
                 "o3": { "i": 2, "o": 8, "cw": 2, "cr": 0.199_999_999_999_999_98, "cre": false, "cwe": false }
             }))
-            .unwrap()
         );
     }
 
@@ -459,8 +450,10 @@ mod tests {
         let changes = apply_catalog_rates(&mut supplement, &catalogs);
         assert_eq!(changes, Changes { claude: vec!["claude-a".into()], codex: vec!["gpt-x".into()] });
         assert_eq!(
-            to_string_pretty(&supplement["claude"]["models"]["claude-a"]).unwrap(),
-            to_string_pretty(&json!({ "inputPerMillion": 6, "outputPerMillion": 30, "cacheReadPerMillion": 0.6, "cacheCreatePerMillion": 7.5 })).unwrap()
+            crate::pretty(&supplement["claude"]["models"]["claude-a"]),
+            crate::pretty(
+                &json!({ "inputPerMillion": 6, "outputPerMillion": 30, "cacheReadPerMillion": 0.6, "cacheCreatePerMillion": 7.5 })
+            )
         );
         assert_eq!(supplement["codex"]["current"]["gpt-x"]["inputPerMillion"], json!(2.0));
         assert_eq!(supplement["codex"]["current"]["gpt-x"]["cacheReadPerMillion"], json!(0.1));

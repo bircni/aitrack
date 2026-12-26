@@ -1,4 +1,4 @@
-//! The readers against what 4.x made of the same corpus, recorded before 4.x was removed.
+//! The readers against recordings from 4.x.
 #![expect(clippy::unwrap_used, reason = "fixture helpers: a broken fixture should fail the test outright")]
 
 use jiff::tz::TimeZoneDatabase;
@@ -18,7 +18,7 @@ use aitrack_core::readers::provider::{
 use aitrack_core::time::Clock;
 use serde_json::{Value, json};
 
-/// The corpus cwds do not exist, so 4.x's git lookups all failed.
+/// The corpus cwds do not exist.
 struct NoRemotes;
 
 impl ProjectResolver for NoRemotes {
@@ -118,14 +118,14 @@ fn check_zone(zone: &str, chunk: usize) {
 }
 
 #[test]
-fn match_4x_in_every_recorded_zone() {
+fn match_the_recording_in_every_recorded_zone() {
     for zone in ["Pacific/Kiritimati", "UTC", "Pacific/Midway", "Europe/Berlin"] {
         check_zone(zone, CHUNK_BYTES);
     }
 }
 
 #[test]
-fn match_4x_with_tiny_chunks() {
+fn match_the_recording_with_tiny_chunks() {
     for chunk in [97, 1024] {
         check_zone("UTC", chunk);
     }

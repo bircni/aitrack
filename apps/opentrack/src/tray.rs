@@ -11,7 +11,7 @@ use crate::app::{Bus, Msg};
 use crate::background::TrayImage;
 use crate::logs::LogOutput;
 use crate::position::Rect;
-use crate::tray_icon::{render_tray_icon, TrayAppearance};
+use crate::tray_icon::{TrayAppearance, render_tray_icon};
 use crate::ui::Screen;
 
 fn listen(bus: &Bus) {

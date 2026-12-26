@@ -24,7 +24,7 @@
 {"type":"assistant","timestamp":"0999-12-31T23:00:00Z","requestId":"q","message":{"id":"t6","model":"claude-opus-4-1","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0},"content":[{"type":"text","text":"x"}]}}
 {"type":"assistant","timestamp":1772964000000,"message":{"id":"t7","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0}}}
 {"type":"assistant","timestamp":"2026-03-08T05:00:05Z","requestId":"q","message":{"id":"x1","model":"-latest","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0},"content":[{"type":"text","text":"x"}]}}
-{"type":"assistant","timestamp":"2026-03-08T05:00:05Z","requestId":"q","message":{"id":"x2","model":"toString","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0},"content":[{"type":"text","text":"x"}]}}
+{"type":"assistant","timestamp":"2026-03-08T05:00:05Z","requestId":"q","message":{"id":"x2","model":"","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0},"content":[{"type":"text","text":"x"}]}}
 {"type":"assistant","timestamp":"2026-03-08T05:00:05Z","requestId":"q","message":{"id":"x3","model":42,"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0},"content":[{"type":"text","text":"x"}]}}
 
    

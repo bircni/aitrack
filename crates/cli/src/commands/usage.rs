@@ -269,7 +269,7 @@ fn resolve_budget(core: &Core, period: UsagePeriod, report: &UsageReport) -> Opt
 }
 
 fn render_budget_line(core: &Core, status: &BudgetStatus) {
-    let percent = format!("{}%", aitrack_core::quota::pacing::js_round(status.ratio * 100.0));
+    let percent = format!("{}%", aitrack_core::quota::pacing::round_half_up(status.ratio * 100.0));
     let head = format!(
         "Budget: {} of {} this month ({percent})",
         fmt_usd_cost(status.spent_usd),

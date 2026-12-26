@@ -1,6 +1,5 @@
 //! The pricing pack the `pricing` branch publishes, and the snapshot of it this crate bundles.
 
-use std::cmp::Ordering;
 use std::fmt;
 
 use indexmap::IndexMap;
@@ -73,11 +72,7 @@ pub fn bundled_catalogs() -> (Catalog, Catalog) {
     (parse(LITELLM), parse(MODELS_DEV))
 }
 
-fn merge_overrides<P: Clone>(
-    local: &Overrides<P>,
-    remote: &Overrides<P>,
-    order: &impl Fn(&str, &str) -> Ordering,
-) -> Overrides<P> {
+fn merge_overrides<P: Clone>(local: &Overrides<P>, remote: &Overrides<P>) -> Overrides<P> {
     let mut merged = local.clone();
     for (model, entries) in remote {
         let mut by_cutoff: IndexMap<String, Override<P>> = IndexMap::new();
@@ -85,7 +80,7 @@ fn merge_overrides<P: Clone>(
             by_cutoff.insert(entry.before.clone(), entry.clone());
         }
         let mut list: Vec<Override<P>> = by_cutoff.into_values().collect();
-        list.sort_by(|a, b| order(&a.before, &b.before));
+        list.sort_by(|a, b| a.before.cmp(&b.before));
         merged.insert(model.clone(), list);
     }
     merged
@@ -117,9 +112,9 @@ fn merge_maps<V: Clone>(local: &IndexMap<String, V>, remote: &IndexMap<String, V
 }
 
 /// A newer remote supplement over the bundled one: pack build times do not guarantee every bundled
-/// entry exists remotely. `order` sorts a model's override cutoffs.
+/// entry exists remotely.
 #[must_use]
-pub fn merge_supplement(local: &Supplement, remote: &Supplement, order: impl Fn(&str, &str) -> Ordering) -> Supplement {
+pub fn merge_supplement(local: &Supplement, remote: &Supplement) -> Supplement {
     let newer = match (timestamp::parse(&remote.updated_at), timestamp::parse(&local.updated_at)) {
         (Some(remote_at), Some(local_at)) => remote_at > local_at,
         _ => false,
@@ -129,11 +124,11 @@ pub fn merge_supplement(local: &Supplement, remote: &Supplement, order: impl Fn(
     }
     let mut merged = remote.clone();
     merged.claude.models = merge_maps(&local.claude.models, &remote.claude.models);
-    merged.claude.overrides = merge_overrides(&local.claude.overrides, &remote.claude.overrides, &order);
+    merged.claude.overrides = merge_overrides(&local.claude.overrides, &remote.claude.overrides);
     merged.claude.family_fallback = merge_maps(&local.claude.family_fallback, &remote.claude.family_fallback);
     merged.codex.current = merge_maps(&local.codex.current, &remote.codex.current);
     merged.codex.historical = merge_maps(&local.codex.historical, &remote.codex.historical);
-    merged.codex.overrides = merge_overrides(&local.codex.overrides, &remote.codex.overrides, &order);
+    merged.codex.overrides = merge_overrides(&local.codex.overrides, &remote.codex.overrides);
     merged.codex.family_fallback =
         merge_rules(&local.codex.family_fallback, &remote.codex.family_fallback, |rule| rule.pattern.as_str());
     merged

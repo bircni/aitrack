@@ -1,6 +1,6 @@
 # Golden fixtures
 
-The `expected` files record what aitrack 4.x produced. The
+The `expected` files record what aitrack 4.x produced, compared by value rather than by byte. The
 scripts that wrote them imported the 4.x TypeScript library and were removed with it; git history
 keeps them at the same paths.
 
@@ -12,3 +12,4 @@ rows of that model and `updatedAt` are written again by the current code.
 
 7.0 changed two outputs on purpose, and the affected values were written again: a day costs the sum of
 its models (`usage`, `store`), and machine files are schema version 3 (`store`).
+Cases that only existed for JavaScript, such as a model named `toString`, are gone.

@@ -1,5 +1,4 @@
-//! Machine files against 4.x: validation, the writer, merges, compaction and repricing,
-//! recorded before 4.x was removed.
+//! Machine files: validation, the writer, merges, compaction and repricing against recordings.
 #![expect(clippy::unwrap_used, reason = "fixture helpers: a broken fixture should fail the test outright")]
 
 use std::path::Path;
@@ -11,7 +10,6 @@ use aitrack_core::data::local_data::{
 };
 use aitrack_core::data::types::{MachineDays, MachineFile};
 use aitrack_core::day::Day;
-use aitrack_core::js;
 use aitrack_core::pricing::ReaderPricing;
 use aitrack_core::pricing::reprice::reprice_machine_days;
 use aitrack_core::pricing::store::PricingStore;
@@ -25,6 +23,9 @@ use aitrack_core::store::validate::{Diagnostic, Failure, ValidationOptions, chec
 use aitrack_core::time::Clock;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+
+mod common;
+use common::same;
 
 fn expected() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store/expected.json");
@@ -44,7 +45,7 @@ fn diagnostic(d: &Diagnostic) -> Value {
 }
 
 #[test]
-fn validation_matches_4x() {
+fn validation_matches_the_recording() {
     let expected = expected();
     for case in expected["validation"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
@@ -55,8 +56,7 @@ fn validation_matches_4x() {
             Some("test pass"),
             options,
         );
-        let machine = check.machine.as_ref().map(|m| js::to_string_pretty(m).unwrap());
-        assert_eq!(json!(machine), case["machine"], "{name}");
+        same(&check.machine, &case["machine"], name);
         assert_eq!(
             Value::from(check.diagnostics.iter().map(diagnostic).collect::<Vec<_>>()),
             case["diagnostics"],
@@ -97,7 +97,7 @@ impl ProjectResolver for NoRemotes {
 }
 
 #[test]
-fn the_writer_builds_the_bytes_4x_builds() {
+fn the_writer_builds_the_bytes_recorded() {
     let expected = expected();
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/readers/corpus");
     let clock = Clock::in_zone("UTC").unwrap();
@@ -120,7 +120,7 @@ fn the_writer_builds_the_bytes_4x_builds() {
     let now = "2026-03-08T10:00:00Z".parse().unwrap();
     for (key, dirs) in [("plain", false), ("withDirs", true)] {
         let built = build_machine_data("mb", &maps, "UTC", now, dirs);
-        assert_eq!(js::to_string_pretty(&built).unwrap(), expected["built"][key].as_str().unwrap(), "{key}");
+        same(&built, &expected["built"][key], key);
     }
 }
 
@@ -128,20 +128,8 @@ fn days(value: &Value) -> MachineDays {
     serde_json::from_value(value.clone()).unwrap()
 }
 
-/// The recorded object written back in its own key order, against ours.
-fn same(ours: &MachineDays, theirs: &Value, what: &str, case: usize) {
-    let (ours, theirs) = (js::to_string(ours).unwrap(), js::to_string(theirs).unwrap());
-    if ours != theirs
-        && let Ok(dir) = std::env::var("AITRACK_GOLDEN_DIFF_DIR")
-    {
-        std::fs::write(Path::new(&dir).join("ours.json"), &ours).unwrap();
-        std::fs::write(Path::new(&dir).join("theirs.json"), &theirs).unwrap();
-    }
-    assert_eq!(ours, theirs, "case {case}: {what}");
-}
-
 #[test]
-fn merges_compaction_and_repricing_match_4x() {
+fn merges_compaction_and_repricing_match_the_recording() {
     let expected = expected();
     let pricing = PricingStore::bundled();
     let today = Day::parse("2026-03-15").unwrap();
@@ -149,22 +137,26 @@ fn merges_compaction_and_repricing_match_4x() {
         let persisted: Option<MachineFile> = serde_json::from_value(case["persisted"].clone()).unwrap();
         let fresh: MachineFile = serde_json::from_value(case["fresh"].clone()).unwrap();
         let persisted_days = persisted.as_ref().map(|p| &p.days);
-        same(&merge_persisted_days(persisted_days, &fresh.days), &case["merged"], "merged", i);
+        same(&merge_persisted_days(persisted_days, &fresh.days), &case["merged"], &format!("case {i}: merged"));
         assert_eq!(
             json!(ratcheted_provider_days(persisted_days, &fresh.days)),
             case["ratcheted"],
             "case {i}: ratcheted"
         );
         if let Some(persisted) = &persisted {
-            same(&rebucket_persisted_days(persisted, &fresh), &case["rebucketed"], "rebucketed", i);
+            same(&rebucket_persisted_days(persisted, &fresh), &case["rebucketed"], &format!("case {i}: rebucketed"));
         }
-        same(&canonical_days(&fresh.days), &case["canonical"], "canonical", i);
+        same(&canonical_days(&fresh.days), &case["canonical"], &format!("case {i}: canonical"));
         let after = case["compactAfter"].as_u64();
-        same(&outgoing_days(&pricing, persisted_days, &fresh.days, after, today), &case["outgoing"], "outgoing", i);
-        same(&compact_days(&pricing, &fresh.days, 5, today), &case["compacted"], "compacted", i);
+        same(
+            &outgoing_days(&pricing, persisted_days, &fresh.days, after, today),
+            &case["outgoing"],
+            &format!("case {i}: outgoing"),
+        );
+        same(&compact_days(&pricing, &fresh.days, 5, today), &case["compacted"], &format!("case {i}: compacted"));
         let mut repriced = persisted.as_ref().map_or_else(|| fresh.days.clone(), |p| p.days.clone());
         let result = reprice_machine_days(&pricing, &mut repriced, None);
-        same(&repriced, &case["repriced"], "repriced", i);
+        same(&repriced, &case["repriced"], &format!("case {i}: repriced"));
         assert_eq!(
             json!({"isTouched": result.touched, "legacySkipped": result.legacy_skipped}),
             case["repriceResult"],
