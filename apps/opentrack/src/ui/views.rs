@@ -15,7 +15,7 @@ use super::format::{
 use super::icons::{paint_glyph, Glyph};
 use super::theme::Palette;
 use super::widgets::{banner, bar, empty, fixed, link, section, segmented, spread, strong, tabs, text};
-use super::{retry_banner, Action, By, Frame, Model, View};
+use super::{retry_banner, Action, By, Frame, Model, Screen, View};
 use crate::state::{AppState, DailyUsage, MachineUsage, ModelUsage, ProviderUsages};
 
 /// The models or projects listed before the rest are asked for.
@@ -57,6 +57,13 @@ pub fn usage(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<
         let grid = view.grid.get(state, view.period, || usage_grid(&daily, view.period));
         heatmap(ui, &palette, &grid);
         stats(ui, &palette, &grid);
+        if let Some(recap) = state.wrapped.first() {
+            if link(ui, &palette, &format!("Your {} Wrapped", recap.year), true).clicked() {
+                view.screen = Screen::Wrapped;
+                view.wrapped_year = None;
+                view.scroll_to_top = true;
+            }
+        }
     });
 }
 

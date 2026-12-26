@@ -57,6 +57,8 @@ enum Command {
     Export(commands::export::ExportArgs),
     /// Show top days, models or projects by tokens or cost, merging local usage with already-synced machine data
     Top(commands::top::TopArgs),
+    /// Recap a calendar year: totals, streak, busiest day, months and top models
+    Wrapped(commands::wrapped::WrappedArgs),
     /// List all machines synced to the repo with totals, last sync, and active providers
     Machines(JsonArg),
     /// Refresh costs: re-read local JSONL on this machine; reprice other machines from stored cache breakdown
@@ -110,6 +112,7 @@ fn core(json: bool) -> Core {
 fn run(command: Command) -> (Option<&'static str>, Outcome) {
     use commands::{
         config, doctor, export, init, install_opentrack, machines, recompute, show, statusline, sync, top, usage,
+        wrapped,
     };
     match command {
         Command::Init(args) => (None, init::run(&core(false), &args)),
@@ -125,6 +128,7 @@ fn run(command: Command) -> (Option<&'static str>, Outcome) {
         }
         Command::Export(args) => (args.json.then_some("export"), export::run(&core(args.json), &args)),
         Command::Top(args) => (args.json.then_some("top"), top::run(&core(args.json), &args)),
+        Command::Wrapped(args) => (args.json.then_some("wrapped"), wrapped::run(&core(args.json), &args)),
         Command::Machines(args) => (args.json.then_some("machines"), machines::run(&core(args.json), args.json)),
         Command::RecomputeCosts(args) => {
             (args.json.then_some("recompute-costs"), recompute::run(&core(args.json), &args))

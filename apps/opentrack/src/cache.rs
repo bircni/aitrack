@@ -203,6 +203,7 @@ fn normalize_cached_state(clock: &Clock, raw: &Map<String, Value>) -> CachedStat
             .and_then(Value::as_array)
             .map(|machines| machines.iter().filter_map(read_machine_usage).collect()),
         projects: read_projects(usage.get("projects")),
+        wrapped: Vec::new(),
     });
     CachedState {
         updated_at: stamp("updatedAt"),

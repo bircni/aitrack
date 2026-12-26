@@ -37,9 +37,14 @@ pub fn current_streak(days: &DayMap, today: Day) -> u64 {
 pub fn longest_streak(days: &DayMap) -> u64 {
     let mut active: Vec<Day> = days.iter().filter(|(_, e)| tokens(e) > 0).map(|(d, _)| *d).collect();
     active.sort_unstable();
+    longest_run(active)
+}
+
+/// The most consecutive days in `days`, which are in order.
+pub fn longest_run(days: impl IntoIterator<Item = Day>) -> u64 {
     let (mut longest, mut current) = (0, 0);
     let mut previous: Option<Day> = None;
-    for date in active {
+    for date in days {
         current = if previous.is_some_and(|p| p.shift(1) == date) { current + 1 } else { 1 };
         longest = longest.max(current);
         previous = Some(date);

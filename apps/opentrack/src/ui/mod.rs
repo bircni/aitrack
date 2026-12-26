@@ -8,6 +8,7 @@ mod settings_screen;
 pub mod theme;
 mod views;
 mod widgets;
+mod wrapped;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -34,6 +35,7 @@ pub enum Screen {
     Dashboard,
     Settings,
     Notes,
+    Wrapped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +158,8 @@ pub struct View {
     pub open_row: Option<String>,
     /// Whether the open breakdown lists every row.
     pub show_all: bool,
+    /// The year recapped; the newest until one is picked.
+    pub wrapped_year: Option<i16>,
     pub shortcut: Option<String>,
     /// The settings sections unfolded, by title.
     pub open_settings: std::collections::BTreeSet<&'static str>,
@@ -175,6 +179,7 @@ impl Default for View {
             by: By::Model,
             open_row: None,
             show_all: false,
+            wrapped_year: None,
             shortcut: None,
             open_settings: std::collections::BTreeSet::new(),
             scroll_to_top: false,
@@ -279,7 +284,7 @@ fn handle_keys(ui: &Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_
     });
     if escape && !typing {
         match view.screen {
-            Screen::Settings => view.screen = Screen::Dashboard,
+            Screen::Settings | Screen::Wrapped => view.screen = Screen::Dashboard,
             Screen::Notes => view.screen = view.notes_from,
             Screen::Dashboard if !model.settings.keep_open => frame.act(Action::Hide),
             Screen::Dashboard => {}
@@ -337,6 +342,7 @@ fn body(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) 
     match view.screen {
         Screen::Settings => settings_screen::show(ui, view, model, frame),
         Screen::Notes => notes::show(ui, view, frame),
+        Screen::Wrapped => wrapped::show(ui, view, model, frame),
         Screen::Dashboard if model.settings.compact => dashboard::compact(ui, model, frame),
         Screen::Dashboard => dashboard::show(ui, view, model, frame),
     }

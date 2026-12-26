@@ -82,6 +82,7 @@ Run `aitrack init` once per machine with the **same** repo URL, choose a unique,
 | `aitrack statusline` | Print a status line for Claude Code: what this session and today cost, and how much of the 5-hour and weekly limits is used |
 | `aitrack export [window] [...]`        | Export the same windows as an itemized PDF, or `--csv` (defaults to `month`)                                                                                                                                                                                    |
 | `aitrack top [days\|models\|projects]` | Rank busiest days, most-used models or projects by cost (or `--sort tokens`)                                                                                                                                                                                    |
+| `aitrack wrapped` | Recap a calendar year: tokens, estimated cost, active days, streak, busiest day, months and top models |
 | `aitrack machines`                     | Per-machine totals, timezone, and last sync time, marked `(stale)` after three days without a sync and `not synced` before the first one, including before `init` (this machine includes fresh local logs; costs match `usage`, and a known zero shows `$0.00`) |
 | `aitrack recompute-costs`              | Refresh costs: re-read local JSONL; reprice other machines from stored cache. `--replace-local` rebuilds this machine from the logs and drops synced days they no longer cover; see [How it works](#how-it-works)                                               |
 | `aitrack doctor`                       | Check git, config, source paths, sync health, and pricing                                                                                                                                                                                                       |
@@ -91,11 +92,11 @@ Run `aitrack init` once per machine with the **same** repo URL, choose a unique,
 
 **Usage and export windows:** `today`, `yesterday`, `date <YYYY-MM-DD>`, `range <from> <to>`, `thisweek`, `lastweek`, `week` (rolling 7 days), `thismonth`, `lastmonth`, `month` (rolling 30 days), `last <n>` (at most 36500), `year`, and `all`.
 
-**Provider selection:** `--providers <list>` accepts comma-separated `claude` and `codex` values and works with `show`, every `usage` window, `export`, and `top`. Both are selected by default. Filtered reports read only selected local providers. `show` and sync still read complete local-machine data when staging requires it.
+**Provider selection:** `--providers <list>` accepts comma-separated `claude` and `codex` values and works with `show`, every `usage` window, `export`, `top` and `wrapped`. Both are selected by default. Filtered reports read only selected local providers. `show` and sync still read complete local-machine data when staging requires it.
 
 **`show` flags:** `--tui` (terminal table instead of PNG), `--all` (single merged heatmap), `--dark` (dark mode), `--no-open` (don't auto-open the PNG), `-o <path>` (output path, default `aitrack.png` in the current directory; ignored with `--tui`, with a note on stderr), and `--year <year>` (filter to one calendar year). When no day matches, it writes and opens nothing, so an earlier PNG stays.
 
-**JSON output:** add `--json` to `sync`, `show`, `usage`, `export`, `top`, `machines`, `recompute-costs`, `doctor`, `config list`, `config get` or `install-opentrack` for scripting. Stdout then holds exactly one document shaped `{ "command": "...", ... }`; progress lines go to stderr. A failure keeps its non-zero exit code and prints `{ "command": "...", "error": "..." }` on stdout instead. That includes a bad option or argument, where the usage hint goes to stderr; `command` is `aitrack` for an unknown command.
+**JSON output:** add `--json` to `sync`, `show`, `usage`, `export`, `top`, `wrapped`, `machines`, `recompute-costs`, `doctor`, `config list`, `config get` or `install-opentrack` for scripting. Stdout then holds exactly one document shaped `{ "command": "...", ... }`; progress lines go to stderr. A failure keeps its non-zero exit code and prints `{ "command": "...", "error": "..." }` on stdout instead. That includes a bad option or argument, where the usage hint goes to stderr; `command` is `aitrack` for an unknown command.
 
 | Command                      | Fields besides `command`                                                                             |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -106,7 +107,7 @@ Run `aitrack init` once per machine with the **same** repo URL, choose a unique,
 | `recompute-costs`            | `changed` (files rewritten), `pushed`                                                                |
 | `config list` / `config get` | `action`, `values` and `resolvedMachineId` / `key` and `value` (`null` when unset)                   |
 | `install-opentrack`          | `version`, `path` (`null` on Windows)                                                                |
-| `usage`, `top`, `machines`   | the report; `doctor` adds `checks` and `hasFailures`                                                 |
+| `usage`, `top`, `wrapped`, `machines` | the report; `doctor` adds `checks` and `hasFailures`                                                 |
 
 An empty result keeps these keys at their empty values and adds `message`: `show` has `path: null`, or `providers: []` and `total: null` with `--tui`; `export` has `path: null`, `rowCount: 0` and `windowLabel` (`null` when there is no usage at all); `machines` has `machines: []`; `usage --compare` has `comparison: null`.
 
@@ -142,6 +143,14 @@ the same elapsed days—for example, `aitrack usage thisweek --compare` compares
 the same weekdays last week. Comparison data is also included with `--json`.
 
 **`top` flags:** `[days|models|projects]` (default `days`), `-n, --limit <n>` (default 10), `--sort tokens|cost` (default `cost`), `--year <year>`, and `--since <YYYY-MM-DD>` / `--until <YYYY-MM-DD>` for an explicit inclusive date range.
+
+### Wrapped
+
+`aitrack wrapped` recaps the current calendar year so far, or `--year <year>`. Models, months and the
+busiest day are ranked by tokens, and the year is compared with the same days of the year before
+when those have usage. Costs add up the same model rows as `aitrack usage`. Only the number of
+projects is shown, since names can give away private repositories: `--projects` lists the top five.
+`--no-cost` leaves out every cost, `--providers` limits the recap, and `--json` prints it for scripts.
 
 ### Usage by project
 

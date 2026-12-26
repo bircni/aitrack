@@ -618,6 +618,7 @@ mod tests {
             refreshing: false,
             machines: None,
             projects: None,
+            wrapped: Vec::new(),
             usage_error: None,
             updated_at: None,
             usage_updated_at: None,

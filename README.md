@@ -52,6 +52,7 @@ needed for cross-machine sync.
 
 - View daily usage by provider and model, or choose a calendar or rolling period.
 - Compare usage with the previous period and rank your busiest days, models or projects.
+- Recap your year with `aitrack wrapped`.
 - Render PNG heatmaps and export PDF or CSV reports.
 - Inspect machine totals and sync Claude Code and Codex history across computers.
 

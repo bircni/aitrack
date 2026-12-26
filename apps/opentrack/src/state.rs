@@ -1,5 +1,6 @@
 //! What the popup and cache.json see; cache.json depends on these shapes and key order.
 
+use aitrack_core::data::wrapped::Wrapped;
 use aitrack_core::quota::{QuotaError, QuotaSnapshot};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -114,6 +115,9 @@ pub struct UsageSummary {
     pub projects: Option<ProjectUsages>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machines: Option<Vec<MachineUsage>>,
+    /// A recap per year with usage, newest first; left out of cache.json and rebuilt by the first read.
+    #[serde(skip)]
+    pub wrapped: Vec<Wrapped>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -148,6 +152,8 @@ pub struct AppState {
     pub machines: Option<Vec<MachineUsage>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub projects: Option<ProjectUsages>,
+    #[serde(skip)]
+    pub wrapped: Vec<Wrapped>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage_error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

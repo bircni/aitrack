@@ -9,3 +9,4 @@ pub mod render_png;
 pub mod style;
 pub mod terminal_table;
 pub mod tui;
+pub mod wrapped;
