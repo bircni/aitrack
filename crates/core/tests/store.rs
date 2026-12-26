@@ -72,6 +72,22 @@ fn validation_matches_4x() {
     }
 }
 
+#[test]
+fn version_3_totals_add_up_and_a_bad_tag_is_only_dropped() {
+    let check = |version: u32, tag: &str| {
+        let raw = format!(
+            r#"{{"schemaVersion":{version},"hostname":"mb","lastUpdated":"x","machineTag":{tag},"days":{{"2026-03-07":{{"codex":{{
+                "byModel":{{"no-rate":{{"inputTokens":1,"outputTokens":0}}}},
+                "totals":{{"inputTokens":1,"outputTokens":0,"costUSD":9}}}}}}}}}}"#
+        );
+        check_raw_machine_file(&raw, "mb.json", None, ValidationOptions::default())
+    };
+    let old = check(2, r#"{"name":5}"#).machine.unwrap();
+    assert_eq!((old.schema_version, old.machine_tag), (2, None));
+    assert_eq!(canonical_days(&old.days)[0]["codex"].totals.cost_usd, None, "written back, no model has the cost");
+    assert_eq!(check(3, "null").failure, Some(Failure::Corrupt));
+}
+
 struct NoRemotes;
 
 impl ProjectResolver for NoRemotes {

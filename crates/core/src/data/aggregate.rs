@@ -1,7 +1,8 @@
 use indexmap::IndexMap;
 
-use crate::data::types::{DayMap, TokenCounts};
+use crate::data::types::{DayMap, ProviderDay, TokenCounts};
 use crate::day::Day;
+use crate::store::validate::approximately_equal;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TokenTotals {
@@ -30,10 +31,31 @@ pub fn sum_day_map(days: &DayMap) -> TokenTotals {
     totals
 }
 
+/// The known costs added up; `None` when there is none.
+#[must_use]
+pub fn summed_cost<'a>(counts: impl IntoIterator<Item = &'a TokenCounts>) -> Option<f64> {
+    counts.into_iter().filter_map(|c| c.cost_usd).reduce(|sum, cost| sum + cost)
+}
+
 #[must_use]
 pub fn has_unpriced_usage(counts: &TokenCounts) -> bool {
     counts.has_unpriced_tokens == Some(true)
         || (counts.input_tokens + counts.output_tokens > 0 && counts.cost_usd.is_none())
+}
+
+/// A day costs what its models do. An older file's total can also hold the cost of one that lost its rate.
+pub fn settle_total_cost(day: &mut ProviderDay) {
+    let cost = summed_cost(day.by_model.values());
+    let settled = match (day.totals.cost_usd, cost) {
+        (Some(total), Some(cost)) => approximately_equal(total, cost),
+        (total, cost) => total.is_none() && cost.is_none(),
+    };
+    if !settled {
+        day.totals.cost_usd = cost;
+    }
+    if cost.is_some() && day.by_model.values().any(has_unpriced_usage) {
+        day.totals.has_unpriced_tokens = Some(true);
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

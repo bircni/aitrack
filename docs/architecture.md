@@ -41,7 +41,9 @@ local logs                                  other machines
 - **`usage_data`** merges this machine's fresh logs over its synced file and the other machines'
   files. Reports are built from that one merged set, so the CLI and the desktop app show the same
   numbers.
-- **Machine files** carry a `schemaVersion`; `store/validate` upgrades older files in memory.
+- **Machine files** carry a `schemaVersion`; `store/validate` reads every older one. Only the machine
+  that owns a file moves it to the current version: older releases skip a newer file and refuse to
+  overwrite it, so rewriting another machine's would stop its sync.
 - **Byte compatibility**: machines on other 5.x releases may sync into the same repo, so everything
   written there or to the shared config goes through `aitrack_core::js`, which formats numbers,
   sorts keys and pretty-prints JSON as JavaScript does, the form these files have had since 4.x.

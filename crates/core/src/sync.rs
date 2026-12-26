@@ -276,7 +276,7 @@ fn push_local_usage(
     core.output.info(&format!("Found: {}", found.join(", ")));
 
     let raw = read_machine_file_raw(&path)?;
-    let mut existing = None;
+    let (mut existing, mut machine_tag) = (None, None);
     let encrypted_now = if let Some(raw) = &raw {
         let check = check_raw_machine_file(
             raw,
@@ -288,6 +288,7 @@ fn push_local_usage(
         // Merging an invalid file as empty would push the loss of its history.
         let machine = check.machine.ok_or_else(|| Error::new(refusal_message(host, check.failure)))?;
         existing = Some(machine.days);
+        machine_tag = machine.machine_tag;
         check.encrypted
     } else {
         false
@@ -332,7 +333,7 @@ fn push_local_usage(
             synced_days,
         );
     }
-    let outgoing_file = MachineFile { days: outgoing, ..fresh.clone() };
+    let outgoing_file = MachineFile { days: outgoing, machine_tag, ..fresh.clone() };
     write_machine_file(core, &path, &outgoing_file, encrypt, ValidationOptions::default())?;
     remove_pending_machine_file(core, host)?;
     let pushed = commit_and_push(core, guard, git, host)?;

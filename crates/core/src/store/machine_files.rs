@@ -6,7 +6,7 @@ use super::encryption::{ENCRYPTION_PASSPHRASE_ENV, encrypt_text, encryption_pass
 use super::validate::{Failure, ValidationOptions, check_machine_file, check_raw_machine_file};
 use crate::Core;
 use crate::data::local_data::merge_persisted_days;
-use crate::data::types::{MachineDays, MachineFile};
+use crate::data::types::MachineFile;
 use crate::fs::{is_missing_path, write_file_atomic};
 use crate::js;
 use crate::machine_id::{machine_data_filename, machine_id_validation_error};
@@ -119,7 +119,7 @@ pub fn write_machine_file(
 /// When the staged file cannot be read or written.
 pub fn write_pending_machine_file(core: &Core, machine: &MachineFile) -> Result<(), MachineFileError> {
     let path = machine_file_path(&core.paths.pending_data, &machine.hostname)?;
-    let staged: Option<MachineDays> = match std::fs::read_to_string(&path) {
+    let staged: Option<MachineFile> = match std::fs::read_to_string(&path) {
         Ok(raw) => {
             let file = path.to_string_lossy();
             let check =
@@ -130,12 +130,16 @@ pub fn write_pending_machine_file(core: &Core, machine: &MachineFile) -> Result<
                 core.output.warn(&format!("Left {file} as it is, without the usage from the local logs."));
                 return Ok(());
             }
-            check.machine.map(|staged| staged.days)
+            check.machine
         }
         Err(error) if is_missing_path(&error) => None,
         Err(error) => return Err(error.into()), // Read as empty, the logs would replace the file.
     };
-    let merged = MachineFile { days: merge_persisted_days(staged.as_ref(), &machine.days), ..machine.clone() };
+    let merged = MachineFile {
+        days: merge_persisted_days(staged.as_ref().map(|s| &s.days), &machine.days),
+        machine_tag: staged.and_then(|s| s.machine_tag),
+        ..machine.clone()
+    };
     match write_machine_file(core, &path, &merged, is_encryption_enabled(core), ValidationOptions::default()) {
         Err(error @ MachineFileError::Invalid { .. }) => {
             core.output.warn(&error.to_string());
