@@ -16,3 +16,4 @@ pub mod types;
 pub mod usage_data;
 pub mod usage_periods;
 pub mod usage_report;
+pub mod wrapped;

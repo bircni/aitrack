@@ -39,6 +39,10 @@ where the tokens and their estimated cost went. The left and right arrow keys sw
   `aitrack`'s heatmap, the machine's local time when its timezone differs, and when it last
   synced. A machine that has not synced for three days is marked stale. This machine always shows
   its live logs. Open a machine for its split per provider and its top models.
+- **Wrapped** — **Your 2026 Wrapped** under the heatmap opens a recap of the year: tokens, estimated
+  cost, a bar per month, active days, the longest streak, the busiest day and the top models, the same
+  as `aitrack wrapped`. Earlier years with usage can be picked at the top. It counts projects without
+  naming them, and appears once usage has been read after a start.
 - **Tray icon** — the opentrack "O" filled like a pie, coloured by pace. It follows the most used
   provider and limit by default; Settings picks a provider and session or weekly instead. Choose
   **Bars** for a rounded progress bar per available limit (session, weekly and model limits),

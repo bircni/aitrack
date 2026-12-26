@@ -253,6 +253,7 @@ impl<D: Deps> QuotaService<D> {
             providers,
             machines: usage.and_then(|u| u.machines.clone()),
             projects: usage.and_then(|u| u.projects.clone()),
+            wrapped: usage.map_or_default(|u| u.wrapped.clone()),
             usage_error: inner.usage_error.clone(),
             updated_at: inner.cache.updated_at.clone(),
             usage_updated_at: inner.cache.usage_updated_at.clone(),

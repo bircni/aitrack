@@ -80,6 +80,7 @@ fn reports_read_local_logs_without_a_data_repo() {
         (&["usage", "all"][..], "usage"),
         (&["top", "models"][..], "top"),
         (&["show", "--tui"][..], "show"),
+        (&["wrapped"][..], "wrapped"),
         (&["export", "all", "--csv", "-o", csv.to_str().unwrap()][..], "export"),
     ] {
         let output = aitrack(home.path()).args(args).args(["--providers", "claude", "--json"]).output().unwrap();

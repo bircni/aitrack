@@ -12,3 +12,4 @@ pub mod statusline;
 pub mod sync;
 pub mod top;
 pub mod usage;
+pub mod wrapped;

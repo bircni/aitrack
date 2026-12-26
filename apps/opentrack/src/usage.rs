@@ -12,6 +12,7 @@ use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod};
 use aitrack_core::data::usage_report::{
     build_project_breakdown, build_usage_report, ReportContext, ReportOptions, UsageReport,
 };
+use aitrack_core::data::wrapped::{wrapped, wrapped_years};
 use aitrack_core::git::pull;
 use aitrack_core::pricing::model_pricing::ModelPricing;
 use aitrack_core::providers::PROVIDERS;
@@ -165,6 +166,10 @@ pub fn summarize_usage(
         providers: provider_usages(&context, loaded, &dates),
         projects: Some(project_usages(&context, loaded)),
         machines: Some(machines),
+        wrapped: wrapped_years(&loaded.provider_data)
+            .into_iter()
+            .filter_map(|year| wrapped(&loaded.provider_data, year, last))
+            .collect(),
     }
 }
 
@@ -397,6 +402,8 @@ mod tests {
             assert_eq!((today.tokens, today.cost_usd, today.has_unpriced_tokens), (12.0, 1.0, true), "{zone}");
             let last = summary.providers["claude_code"].daily.last().unwrap();
             assert_eq!((last.date.as_str(), last.has_unpriced_tokens), (date.as_str(), true), "{zone}");
+            let recaps: Vec<_> = summary.wrapped.iter().map(|w| (w.to.to_string(), w.total.tokens)).collect();
+            assert_eq!(recaps, [(date, 12)], "{zone}");
         }
     }
 }
