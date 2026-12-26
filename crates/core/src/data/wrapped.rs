@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::data::aggregate::has_unpriced_usage;
 use crate::data::compact::is_synthetic_model;
 use crate::data::project::NO_REMOTE_PROJECT;
-use crate::data::types::{DayEntry, DayMap, ProviderData, TokenCounts};
+use crate::data::types::{DayMap, ProviderData, TokenCounts};
 use crate::day::Day;
 use crate::display::heatmap::stats::longest_run;
 use crate::display::model_names::display_model_name;
@@ -34,13 +34,6 @@ impl Amount {
             self.cost_usd = Some(self.cost_usd.unwrap_or(0.0) + cost);
         }
         self.has_unpriced_tokens |= has_unpriced_usage(counts);
-    }
-
-    /// Summed from the models as `aitrack usage` does; an old day's stored total can hold another cost.
-    fn add_day(&mut self, entry: &DayEntry) {
-        for counts in entry.by_model.values() {
-            self.add(counts);
-        }
     }
 
     /// This amount's share of `total` in tokens, 0 to 1.
@@ -170,9 +163,9 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
     for (key, days) in known(data) {
         let mut provider = Amount::default();
         for (date, entry) in days.iter().filter(|(date, entry)| date.year() == year && has_tokens(&entry.counts)) {
-            total.add_day(entry);
-            provider.add_day(entry);
-            by_day.entry(*date).or_default().add_day(entry);
+            total.add(&entry.counts);
+            provider.add(&entry.counts);
+            by_day.entry(*date).or_default().add(&entry.counts);
             for (model, counts) in entry.by_model.iter().filter(|(model, _)| !is_synthetic_model(model)) {
                 models.entry((key, display_model_name(model, false))).or_default().add(counts);
             }
@@ -214,7 +207,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
     let mut previous = Amount::default();
     for (date, entry) in known(data).flat_map(|(_, days)| days) {
         if date.year() == year - 1 && *date <= previous_to {
-            previous.add_day(entry);
+            previous.add(&entry.counts);
         }
     }
 
@@ -248,6 +241,7 @@ pub fn wrapped(data: &ProviderData, year: i16, today: Day) -> Option<Wrapped> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::types::DayEntry;
 
     fn day(text: &str) -> Day {
         Day::parse(text).unwrap()
@@ -265,8 +259,6 @@ mod tests {
 
     fn data() -> ProviderData {
         let days = |entries: Vec<(&str, DayEntry)>| entries.into_iter().map(|(d, e)| (day(d), e)).collect::<DayMap>();
-        let mut repriced = entry("claude-opus-4-8", 100, Some(1.0), "a/b");
-        repriced.counts.cost_usd = Some(5.0);
         ProviderData::from([
             (
                 "claude_code".to_owned(),
@@ -274,7 +266,7 @@ mod tests {
                     ("2025-03-01", entry("claude-opus-4-8", 100, Some(1.0), "a/a")),
                     ("2025-12-31", entry("claude-opus-4-8", 900, Some(9.0), "a/a")),
                     ("2026-01-01", entry("claude-opus-4-8", 50, Some(0.5), "a/a")),
-                    ("2026-03-02", repriced),
+                    ("2026-03-02", entry("claude-opus-4-8", 100, Some(1.0), "a/b")),
                     ("2026-03-04", entry("(compacted)", 10, Some(0.1), NO_REMOTE_PROJECT)),
                 ]),
             ),

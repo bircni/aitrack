@@ -18,8 +18,8 @@ use crate::providers::{provider, sort_provider_keys};
 use crate::store::machine_files::{list_data_files, read_data_file};
 use crate::store::validate::ValidationOptions;
 
-/// One synced provider-day onto a merged day. Stored costs are kept; models without one are priced,
-/// and only that backfill is added to a stored day total: repricing history is recompute-costs' job.
+/// One synced provider-day onto a merged day. Stored model costs are kept and missing ones priced; the
+/// day costs what its models do, because a stored total can hold the cost of one that lost its rate.
 pub fn merge_provider_day(
     pricing: &ModelPricing,
     rec: &mut DayEntry,
@@ -30,7 +30,7 @@ pub fn merge_provider_day(
     let without_cost = TokenCounts { cost_usd: None, has_unpriced_tokens: None, ..day.totals.clone() };
     add_token_counts(&mut rec.counts, &without_cost);
     let date_text = date.map(|d| d.to_string());
-    let (mut summed, mut backfilled, mut has_model_cost) = (0.0, 0.0, false);
+    let mut day_cost = None;
     for (model, counts) in &day.by_model {
         let cost = resolve_model_cost(pricing, provider, model, counts, date_text.as_deref(), PriceMode::Merge, None);
         // A stored partial cost keeps its flag; a fresh estimate prices every token.
@@ -45,11 +45,7 @@ pub fn merge_provider_day(
         }
         if let Some(cost) = cost {
             row.cost_usd = Some(row.cost_usd.unwrap_or(0.0) + cost);
-            summed += cost;
-            has_model_cost = true;
-            if counts.cost_usd.is_none() {
-                backfilled += cost;
-            }
+            day_cost = Some(day_cost.unwrap_or(0.0) + cost);
         }
     }
     // Projects have no model to price from: their stored costs are summed as written.
@@ -59,8 +55,6 @@ pub fn merge_provider_day(
     for (cwd, counts) in day.by_cwd.iter().flatten() {
         add_counts_by_key(rec.by_cwd.get_or_insert_default(), cwd, &flag_unpriced(counts));
     }
-    let day_cost =
-        day.totals.cost_usd.map_or_else(|| has_model_cost.then_some(summed), |total| Some(total + backfilled));
     if let Some(cost) = day_cost {
         rec.counts.cost_usd = Some(rec.counts.cost_usd.unwrap_or(0.0) + cost);
     }
