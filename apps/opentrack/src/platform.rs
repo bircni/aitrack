@@ -33,6 +33,14 @@ pub fn prepare() {
     }
 }
 
+/// The icon of a window. macOS takes it from the app bundle, which a development build has none of.
+pub fn icon() -> Option<eframe::egui::IconData> {
+    if cfg!(target_os = "macos") && !cfg!(debug_assertions) {
+        return None;
+    }
+    eframe::icon_data::from_png_bytes(include_bytes!("../icons/128x128.png")).ok()
+}
+
 /// A menu-bar app on macOS: no Dock icon and no app menu.
 #[cfg_attr(not(target_os = "macos"), expect(clippy::missing_const_for_fn, reason = "only macOS does work here"))]
 pub fn configure_event_loop(builder: &mut EventLoopBuilder<eframe::UserEvent>) {
