@@ -364,7 +364,7 @@ fn metric(current: f64, previous: f64) -> UsageComparisonMetric {
         current,
         previous,
         delta: current - previous,
-        percent_change: (previous != 0.0).then(|| ((current - previous) / previous) * 100.0),
+        percent_change: (previous != 0.0).then_some(((current - previous) / previous) * 100.0),
     }
 }
 
