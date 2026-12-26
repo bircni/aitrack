@@ -25,6 +25,7 @@ use aitrack_core::data::usage_periods::{PeriodArgs, UsagePeriod, locale_now_labe
 use aitrack_core::data::usage_report::{
     ReportContext, ReportOptions, build_project_breakdown, build_usage_comparison, build_usage_report, machine_zones,
 };
+use aitrack_core::data::wrapped::wrapped;
 use aitrack_core::day::Day;
 use aitrack_core::display::format::{fmt, fmt_usd, fmt_usd_cost, to_fixed};
 use aitrack_core::env::Env;
@@ -365,6 +366,29 @@ fn loader_reports_comparisons_and_rankings_match_4x_in_every_zone() {
             );
         }
     }
+}
+
+#[test]
+fn a_stored_total_with_a_cost_no_model_has_is_not_reported() {
+    let pricing = PricingStore::bundled();
+    let day = r#"{"byModel":{"gpt-5":{"inputTokens":10,"outputTokens":0,"costUSD":1},"no-rate":{"inputTokens":5,"outputTokens":0}},"totals":{"inputTokens":15,"outputTokens":0,"costUSD":9}}"#;
+    let source = ZonedUsageSource {
+        hostname: "box".to_owned(),
+        timezone: "UTC".to_owned(),
+        last_updated: String::new(),
+        current: true,
+        days: serde_json::from_str(&format!(r#"{{"2026-04-05":{{"codex":{day}}}}}"#)).unwrap(),
+    };
+    let loaded = merge_usage_sources(&pricing, vec![source]);
+    let clock = Clock::fixed(now(), "UTC").unwrap();
+    let context = ReportContext { pricing: &pricing, clock: &clock, now: now() };
+    let options = ReportOptions { period: UsagePeriod::Today, args: PeriodArgs::default(), project: None };
+    let usage = build_usage_report(&context, &loaded, &options).unwrap().totals;
+    let top = &top_days(&loaded.provider_data, 1, TopSort::Cost, &DateFilter::default())[0];
+    let year = wrapped(&loaded.provider_data, 2026, clock.today()).unwrap().total;
+    assert_eq!((usage.cost_usd, usage.has_unpriced_tokens), (1.0, true));
+    assert_eq!((top.cost, top.unpriced_models.as_slice()), (Some(1.0), ["no-rate".to_owned()].as_slice()));
+    assert_eq!((year.cost_usd, year.has_unpriced_tokens), (Some(1.0), true));
 }
 
 #[test]
