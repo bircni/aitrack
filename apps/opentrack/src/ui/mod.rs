@@ -18,12 +18,15 @@ use std::sync::{Arc, Weak};
 
 use aitrack_core::data::wrapped::Wrapped;
 use aitrack_core::time::Clock;
-use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Mesh, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, FontId, Layout, Mesh, Rect, Role, ScrollArea, Sense, Stroke, Ui, Vec2,
+    WidgetInfo,
+};
 
 use self::format::{Period, UsageGrid, freshness_line};
-use self::icons::{Glyph, ProviderMarks};
-use self::theme::Palette;
-use self::widgets::{IconButton, banner, closable_banner, icon_button, link, spin_angle, text};
+use self::icons::{Glyph, ProviderMarks, paint_glyph, square};
+use self::theme::{Palette, bold};
+use self::widgets::{IconButton, banner, closable_banner, icon_button, link, paint_focus, spin_angle, text};
 use self::window::Page;
 use crate::settings::Settings;
 use crate::state::{AppState, MachineUsage, ProjectUsages};
@@ -35,6 +38,7 @@ pub const WIDTH: f32 = 340.0;
 /// The height before the first layout measures the content.
 pub const INITIAL_HEIGHT: f32 = 560.0;
 const FOOTER_HEIGHT: f32 = 48.0;
+const DASHBOARD_HEIGHT: f32 = 46.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -268,7 +272,9 @@ pub fn draw(ui: &mut Ui, model: &Model<'_>, marks: &ProviderMarks, palette: Pale
     handle_keys(ui, model, &mut frame);
     let full = ui.max_rect();
     ui.painter().rect_filled(full, CornerRadius::ZERO, palette.surface);
-    let body_height = full.height() - FOOTER_HEIGHT;
+    // The compact view has an icon for it in the footer instead.
+    let button = if model.settings.compact { 0.0 } else { DASHBOARD_HEIGHT };
+    let body_height = full.height() - FOOTER_HEIGHT - button;
     let mut content_height = 0.0;
     ui.allocate_ui_with_layout(Vec2::new(full.width(), body_height), Layout::top_down(Align::Min), |ui| {
         let area = ScrollArea::vertical().max_height(body_height).auto_shrink([false, false]);
@@ -285,8 +291,11 @@ pub fn draw(ui: &mut Ui, model: &Model<'_>, marks: &ProviderMarks, palette: Pale
         }
     });
     let footer = Rect::from_min_max(egui::pos2(full.left(), full.bottom() - FOOTER_HEIGHT), full.max);
+    if button > 0.0 {
+        dashboard_button(ui, &mut frame, footer.translate(Vec2::new(0.0, -button)).with_max_y(footer.top()));
+    }
     footer_bar(ui, model, &mut frame, footer);
-    (frame.actions, content_height + FOOTER_HEIGHT)
+    (frame.actions, content_height + FOOTER_HEIGHT + button)
 }
 
 /// The cue that more follows, since overlay scrollbars stay hidden until scrolling starts.
@@ -367,6 +376,27 @@ fn app_notices(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     }
 }
 
+/// The way to the window, always in sight below what scrolls.
+fn dashboard_button(ui: &Ui, frame: &mut Frame<'_>, area: Rect) {
+    const LABEL: &str = "Open dashboard";
+    let palette = frame.palette;
+    ui.painter().hline(area.x_range(), area.top(), Stroke::new(1.0, palette.rule));
+    let rect = area.shrink2(Vec2::new(12.0, 7.0));
+    let response = ui.interact(rect, ui.scope_id().with("dashboard"), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let share = if response.hovered() { 0.16 } else { 0.09 };
+    ui.painter().rect_filled(rect, CornerRadius::same(8), Palette::mix(palette.ink, share, palette.surface));
+    let galley = ui.painter().layout_no_wrap(LABEL.to_owned(), FontId::new(13.0, bold()), palette.ink);
+    let left = rect.center().x - f32::midpoint(galley.size().x, 22.0);
+    paint_glyph(ui.painter(), square(egui::pos2(left + 7.0, rect.center().y), 15.0), Glyph::Grid, palette.ink, 0.0);
+    ui.painter().galley(egui::pos2(left + 22.0, rect.center().y - galley.size().y / 2.0), galley, palette.ink);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, LABEL));
+    paint_focus(ui, &palette, &response, rect, 8);
+    if response.clicked() {
+        frame.act(Action::OpenWindow(Page::Overview));
+    }
+}
+
 fn footer_bar(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect) {
     let palette = frame.palette;
     let state = model.state;
@@ -404,10 +434,10 @@ fn footer_bar(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>, rect: Rect)
         if sync.inner.clicked() {
             frame.act(Action::Sync);
         }
-        if icon_button(ui, &palette, IconButton::new(Glyph::Grid, "Open dashboard")).clicked() {
+        let compact = model.settings.compact;
+        if compact && icon_button(ui, &palette, IconButton::new(Glyph::Grid, "Open dashboard")).clicked() {
             frame.act(Action::OpenWindow(Page::Overview));
         }
-        let compact = model.settings.compact;
         let label = if compact { "Full view" } else { "Compact view" };
         if icon_button(ui, &palette, IconButton { active: compact, ..IconButton::new(Glyph::Compact, label) }).clicked()
         {

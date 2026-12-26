@@ -30,7 +30,7 @@ the details.
   setting it in either place sets both. It covers every machine, whatever tag the window is narrowed
   to, but not a provider that is turned off. An alert comes at 80% and when it is used up, once a
   month each; turn it off under Alerts. Nothing is blocked.
-- **Dashboard window** — a resizable window opened from the popup or with **Dashboard** in the tray
+- **Dashboard window** — a resizable window opened with **Open dashboard** in the popup or **Dashboard** in the tray
   menu; it comes back where you left it. Cmd or Ctrl with 1 to 7 picks a page, with comma opens
   Settings, with R refreshes and with W closes it. Closing it leaves opentrack running in the tray.
   On macOS it has a Dock icon while open. Its pages:

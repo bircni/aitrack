@@ -1,4 +1,4 @@
-//! The popup: what runs out next, what was spent, and the way to the dashboard window.
+//! The popup: what runs out next and what was spent.
 
 use eframe::egui::{self, Align, Layout, Ui, Vec2};
 
@@ -9,9 +9,8 @@ use super::format::{
 use super::limits::{compact, mark, provider_limits};
 use super::pages::{daily_chart, model_rows, share_of};
 use super::views::budget;
-use super::widgets::{bar, empty, fixed, link, section, spread, strong, text};
-use super::window::Page;
-use super::{Action, Frame, Model, app_notices, notices};
+use super::widgets::{bar, empty, fixed, section, spread, strong, text};
+use super::{Frame, Model, app_notices, notices};
 
 const TOP_MODELS: usize = 3;
 const STRIP_DAYS: usize = 14;
@@ -35,9 +34,6 @@ pub fn show(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) {
     section(ui, &palette, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
         spend(ui, model, frame);
-        if link(ui, &palette, "Open dashboard", true).clicked() {
-            frame.act(Action::OpenWindow(Page::Overview));
-        }
     });
 }
 
