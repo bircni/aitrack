@@ -182,7 +182,10 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
             let partial = if trend.partial { "partial · " } else { "" };
             let below = trend.previous.map_or_else(
                 || "Not enough history to compare".to_owned(),
-                |before| format!("{} from {}", change(trend.cost, Some(before)), format_cost(before)),
+                |before| {
+                    let partial = if trend.providers.iter().any(|p| p.previous_partial) { "partial " } else { "" };
+                    format!("{} from {partial}{}", change(trend.cost, Some(before)), format_cost(before))
+                },
             );
             let label = format!("Last {span}");
             figure_tile(ui, &palette, &label, format_cost(trend.cost), &format!("{partial}{below}"));
@@ -225,7 +228,9 @@ pub fn trends(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &Frame<'_>
                 ui.label(text(provider_label(provider.provider), 13.0, palette.ink));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     fixed(ui, COST, Align::Max, text(change(provider.cost, before), 12.0, palette.ink));
-                    let before = before.map_or_else(|| "—".to_owned(), format_cost);
+                    let partial = if provider.previous_partial { "partial " } else { "" };
+                    let before =
+                        before.map_or_else(|| "—".to_owned(), |cost| format!("{partial}{}", format_cost(cost)));
                     fixed(ui, COST, Align::Max, text(before, 12.0, palette.ink2));
                     fixed(ui, COST, Align::Max, strong(format_cost(provider.cost), 13.0, palette.ink));
                 });

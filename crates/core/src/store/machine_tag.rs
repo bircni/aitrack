@@ -11,7 +11,7 @@ use crate::data::local_data::canonical_days;
 use crate::data::types::{CURRENT_SCHEMA_VERSION, MachineFile, MachineTag};
 use crate::error::{Error, Result};
 use crate::fs::is_missing_path;
-use crate::git::{Git, RepoGuard, commit_and_push, pull};
+use crate::git::{Git, RepoGuard, commit_and_push, pull, push_pending_commits};
 use crate::sync::refusal_message;
 
 pub const MAX_TAG_CHARS: usize = 24;
@@ -61,6 +61,7 @@ pub fn set_machine_tag(
     let name = name.and_then(tidy_tag);
     let held = machine.machine_tag.as_ref();
     if held.and_then(|tag| tag.name.as_ref()) == name.as_ref() {
+        push_pending_commits(core, guard, git)?; // An earlier try can have failed to push this very tag.
         return Ok(());
     }
     // Later than the one it replaces, even when that machine's clock runs ahead.

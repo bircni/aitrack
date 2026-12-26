@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::encryption::{ENCRYPTION_PASSPHRASE_ENV, decrypt_envelope, is_encrypted_envelope};
+use super::machine_tag::tidy_tag;
 use crate::data::aggregate::summed_cost;
 use crate::data::types::{
     CURRENT_SCHEMA_VERSION, CountsByKey, DayBucket, MachineFile, MachineTag, ProviderDay, TokenCounts,
@@ -310,7 +311,10 @@ pub fn check_machine_file(data: &Value, file: &str, options: ValidationOptions) 
             day_bucket,
             last_updated,
             // A label is never worth losing the file over.
-            machine_tag: migrated.get("machineTag").and_then(|tag| MachineTag::deserialize(tag).ok()),
+            machine_tag: migrated.get("machineTag").and_then(|tag| MachineTag::deserialize(tag).ok()).map(|tag| {
+                // Another machine or a hand can have written it.
+                MachineTag { name: tag.name.as_deref().and_then(tidy_tag), ..tag }
+            }),
             days,
         }),
         diagnostics,

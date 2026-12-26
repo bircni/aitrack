@@ -218,6 +218,10 @@ fn parse_budget(input: &str) -> Result<Option<f64>, &'static str> {
     amount.map(Some).ok_or("Enter an amount such as 200")
 }
 
+fn budget_field() -> egui::Id {
+    egui::Id::unique("budget")
+}
+
 fn budget(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>) {
     let palette = frame.palette;
     let saved = model.state.budget;
@@ -228,17 +232,24 @@ fn budget(ui: &mut Ui, view: &mut View, model: &Model<'_>, frame: &mut Frame<'_>
         let typed = view.budget.as_deref().and_then(|typed| parse_budget(typed).err());
         let error = typed.or(model.state.budget_error.as_deref());
         line(ui, &palette, "Monthly budget in USD", Some(hint), error, |ui| {
-            let buffer = view.budget.get_or_insert_with(|| saved.map_or_else(String::new, |amount| amount.to_string()));
-            let response = ui.add(egui::TextEdit::singleline(buffer).hint_text("None").desired_width(150.0));
+            let shown = || saved.map_or_else(String::new, |amount| amount.to_string());
+            let mut buffer = view.budget.clone().unwrap_or_else(shown);
+            let edit = egui::TextEdit::singleline(&mut buffer).id(budget_field());
+            let response = ui.add(edit.hint_text("None").desired_width(150.0));
             response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Monthly budget in USD"));
-            if response.lost_focus()
-                && let Ok(entered) = parse_budget(buffer)
+            if response.changed() {
+                view.budget = Some(buffer);
+            }
+            if response.has_focus() {
+                return;
+            }
+            // Only what was typed is saved: the budget can load while the field has focus.
+            if let Some(typed) = view.budget.take()
+                && !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                && let Ok(entered) = parse_budget(&typed)
                 && entered != saved
             {
                 frame.act(Action::SetBudget(entered));
-            }
-            if !response.has_focus() {
-                view.budget = None;
             }
         });
     });
@@ -402,7 +413,58 @@ fn about(ui: &mut Ui, model: &Model<'_>, frame: &mut Frame<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_budget;
+    use std::sync::Arc;
+
+    use aitrack_core::time::Clock;
+    use eframe::egui::{Context, Event, Key, Modifiers, RawInput};
+
+    use super::super::{Shown, UpdateStatus, icons::ProviderMarks};
+    use super::*;
+    use crate::state::AppState;
+    use crate::system::SettingErrors;
+
+    /// What the budget field asks for over frames of input, when 200 loads after the first.
+    fn edits(frames: Vec<Vec<Event>>) -> Vec<Action> {
+        let ctx = Context::default();
+        crate::ui::theme::install_fonts(&ctx);
+        let marks = ProviderMarks::load(&ctx);
+        let clock = Clock::system();
+        let mut view = View::default();
+        let mut actions = Vec::new();
+        for (index, events) in frames.into_iter().enumerate() {
+            let state = AppState { budget: (index > 0).then_some(200.0), ..AppState::default() };
+            let shown = Shown {
+                state: Arc::new(state),
+                settings: Settings::default(),
+                update: UpdateStatus::default(),
+                setting_errors: SettingErrors::default(),
+                settings_error: None,
+                sync_note: None,
+            };
+            let mut output = ctx.run_ui(RawInput { events, ..RawInput::default() }, |ui| {
+                if index == 0 {
+                    ui.memory_mut(|memory| memory.request_focus(budget_field()));
+                }
+                let palette = Palette::for_dark(false);
+                let mut frame = Frame { palette, marks: &marks, actions: Vec::new() };
+                budget(ui, &mut view, &shown.model(&clock), &mut frame);
+                actions.append(&mut frame.actions);
+            });
+            output.textures_delta.clear();
+        }
+        actions
+    }
+
+    #[test]
+    fn saves_a_budget_only_when_one_was_typed_and_not_cancelled() {
+        let key =
+            |key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let typed = || vec![Event::Text("5".into())];
+        assert_eq!(edits(vec![vec![], vec![], vec![key(Key::Enter)], vec![]]), []);
+        assert_eq!(edits(vec![vec![], typed(), vec![key(Key::Escape)], vec![]]), []);
+        let saved = edits(vec![vec![], typed(), vec![key(Key::Enter)], vec![]]);
+        assert!(matches!(saved[..], [Action::SetBudget(Some(amount))] if amount > 200.0), "{saved:?}");
+    }
 
     #[test]
     fn reads_a_typed_budget() {

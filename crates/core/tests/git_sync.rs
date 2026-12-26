@@ -269,6 +269,17 @@ fn tags_any_machine_from_any_other_and_keeps_encrypted_files_encrypted() {
     let cleared = load_persisted_machines(&a.core().0)[0].machine.machine_tag.clone().unwrap();
     assert!(cleared.name.is_none() && cleared.updated_at > held.updated_at, "a clear outlives the name it clears");
 
+    let hook = remote.join("hooks/pre-receive");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    git(&b.repo(), &["pull", "-q"]);
+    tag(&b, "a", Some("work")).unwrap_err();
+    std::fs::remove_file(&hook).unwrap();
+    tag(&b, "a", Some("work")).unwrap();
+    let pushed = git(&remote, &["rev-parse", "main"]);
+    assert_eq!(pushed, git(&b.repo(), &["rev-parse", "HEAD"]), "the same tag again pushes the one left behind");
+
     let old =
         r#"{"schemaVersion":2,"hostname":"HOST","timezone":"UTC","dayBucket":"local","lastUpdated":"x","days":{}}"#;
     for host in ["old", "b"] {
@@ -287,6 +298,7 @@ fn tags_any_machine_from_any_other_and_keeps_encrypted_files_encrypted() {
 #[test]
 fn merges_a_diverged_sync_commit_per_day_but_never_a_recompute_commit() {
     use aitrack_core::git::{GitError, pull};
+    use aitrack_core::store::merge_conflict::merge_conflicted_machine_file;
 
     let root = tempfile::tempdir().unwrap();
     let remote = remote(root.path());
@@ -325,6 +337,12 @@ fn merges_a_diverged_sync_commit_per_day_but_never_a_recompute_commit() {
     let days: Vec<&String> = file["days"].as_object().unwrap().keys().collect();
     assert_eq!(days, ["2026-03-01", "2026-03-08", "2026-03-09"], "both sides' days survive");
     assert_eq!(file["machineTag"]["name"], "work", "the newest tag wins, and syncs keep it");
+    let (stale, synced) = (second.file("a.json"), "2026-03-11T09:00:00.000Z");
+    let later = stale.replace(file["lastUpdated"].as_str().unwrap(), synced);
+    for (theirs, ours) in [(&stale, &later), (&later, &stale)] {
+        let merged = merge_conflicted_machine_file(&second.core().0, "a.json", theirs, ours).unwrap();
+        assert!(merged.contains(synced), "replaying an older copy keeps the later sync's header");
+    }
     assert_eq!(git(&second.repo(), &["status", "--porcelain"]), "");
 
     let third = Machine::new(root.path(), "third", &remote, &[("machineId", "\"a\"")]);

@@ -809,7 +809,8 @@ mod tests {
 
     #[test]
     fn alerts_when_the_month_reaches_the_budget_unless_told_not_to() {
-        let month = MonthUsage { spent: 90.0, ..MonthUsage::default() };
+        let day = aitrack_core::day::Day::parse("2026-06-01");
+        let month = MonthUsage { spent: 90.0, day, ..MonthUsage::default() };
         for (alert_budget, want) in [(true, 2), (false, 0)] {
             let spent: UsageFn = Box::new(move |_| UsageLoadResult {
                 summary: Ok(UsageSummary { month: Some(month), budget: Some(100.0), ..summary() }),

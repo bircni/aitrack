@@ -112,6 +112,10 @@ pub fn due_alerts(
 
 /// Once per calendar month for each budget and level.
 pub fn budget_alert(clock: &Clock, month: &MonthUsage, budget: f64, fired: &FiredAlerts, now: f64) -> Option<Alert> {
+    let today = clock.local_day(from_millis(now)?);
+    if month.day?.month_start(0) != today.month_start(0) {
+        return None; // Counted before the month ended, so not this month's spend.
+    }
     let status = budget_status(month.spent, budget)?;
     let title = match status.level {
         BudgetLevel::Ok => return None,
@@ -122,7 +126,7 @@ pub fn budget_alert(clock: &Clock, month: &MonthUsage, budget: f64, fired: &Fire
     if is_live(clock, fired.get(&key), now) {
         return None;
     }
-    let next_month = clock.local_day(from_millis(now)?).month_start(1).date();
+    let next_month = today.month_start(1).date();
     let resets_at = iso_millis(next_month.to_zoned_datetime(clock.zone().clone()).ok()?.timestamp());
     let body = format!("{} of {} spent this month, estimated.", fmt_usd_cost(status.spent_usd), fmt_usd_cost(budget));
     Some(Alert { key, resets_at, title: title.into(), body })
@@ -259,7 +263,10 @@ mod tests {
         let zone = Clock::in_zone("Pacific/Kiritimati").unwrap();
         let mut fired = FiredAlerts::new();
         let mut due = |spent, budget, now| {
-            let month = MonthUsage { spent, ..MonthUsage::default() };
+            let day = from_millis(now).map(|now| zone.local_day(now));
+            let month = MonthUsage { day, spent, ..MonthUsage::default() };
+            let ended = MonthUsage { day: day.map(|day| day.month_end(-1)), ..month };
+            assert_eq!(budget_alert(&zone, &ended, budget, &fired, now), None, "last month's spend");
             let alert = budget_alert(&zone, &month, budget, &fired, now)?;
             fired.insert(alert.key, alert.resets_at.clone());
             Some((alert.title, alert.resets_at))
