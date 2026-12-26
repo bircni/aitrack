@@ -4,7 +4,7 @@ use super::cost::{FallbackCollector, PriceMode, resolve_model_cost};
 use super::model_pricing::ModelPricing;
 use crate::data::aggregate::{has_unpriced_usage, settle_total_cost};
 use crate::data::compact::COMPACTED_MODEL;
-use crate::data::types::{MachineDays, ProviderDay, TokenCounts};
+use crate::data::types::{MachineDays, ProviderDay};
 use crate::store::validate::approximately_equal;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -17,30 +17,6 @@ pub struct RepriceResult {
 
 /// Providers whose rows are written to git, in display order.
 const SYNCED_PROVIDERS: [&str; 2] = ["claude_code", "codex"];
-
-const fn token_sum(counts: &TokenCounts) -> u64 {
-    counts.input_tokens + counts.output_tokens
-}
-
-/// A project has no model split to reprice from, so its cost follows the day's change, but only when
-/// the projects cover the whole day; otherwise each one's share is unknown.
-fn rescale_project_costs(day: &mut ProviderDay, previous_total: Option<f64>) -> bool {
-    let (Some(previous), Some(total)) = (previous_total, day.totals.cost_usd) else { return false };
-    let Some(projects) = day.by_project.as_mut() else { return false };
-    if previous <= 0.0 || approximately_equal(previous, total) {
-        return false;
-    }
-    if projects.values().map(token_sum).sum::<u64>() != token_sum(&day.totals) {
-        return false;
-    }
-    let factor = total / previous;
-    for counts in projects.values_mut() {
-        if let Some(cost) = counts.cost_usd.as_mut() {
-            *cost *= factor;
-        }
-    }
-    true
-}
 
 /// Recompute model and day costs, ignoring float noise from summed reader estimates.
 fn reprice_provider_day(
@@ -77,9 +53,6 @@ fn reprice_provider_day(
     }
     settle_total_cost(day);
     result.touched |= day.totals != previous;
-    if rescale_project_costs(day, previous.cost_usd) {
-        result.touched = true;
-    }
     result
 }
 

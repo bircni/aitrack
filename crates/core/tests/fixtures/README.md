@@ -11,5 +11,5 @@ Cursor section were written again without it by the 5.0 code that matched the re
 rows of that model and `updatedAt` are written again by the current code.
 
 7.0 changed two outputs on purpose, and the affected values were written again: a day costs the sum of
-its models (`usage`, `store`), and machine files are schema version 3 (`store`).
+its models and its projects follow (`usage`, `store`), and machine files are schema version 3 (`store`).
 Cases that only existed for JavaScript, such as a model named `toString`, are gone.

@@ -10,13 +10,13 @@ use aitrack_core::data::aggregate::DateFilter;
 use aitrack_core::data::budget::budget_status;
 use aitrack_core::data::duplicate_machines::find_duplicate_machine_days;
 use aitrack_core::data::empty_state::{usage_empty_message, usage_empty_window_message};
-use aitrack_core::data::local_data::build_machine_data;
+use aitrack_core::data::local_data::{build_machine_data, merge_persisted_days};
 use aitrack_core::data::project_usage::{ProjectSelector, aggregate_projects};
 use aitrack_core::data::stale_sync::is_stale_sync;
 use aitrack_core::data::top_usage::{
     TopSort, top_days, top_models, top_projects, top_provider_key, unpriced_top_models,
 };
-use aitrack_core::data::types::{CountsByKey, DayEntry, DayMap, MachineFile, ProviderData, TokenCounts};
+use aitrack_core::data::types::{CountsByKey, DayEntry, DayMap, MachineDays, MachineFile, ProviderData, TokenCounts};
 use aitrack_core::data::usage_data::{
     ZonedUsageData, ZonedUsageSource, load_merged_provider_data, load_persisted_machines, machine_usage_totals,
     merge_persisted_with_local, merge_usage_sources,
@@ -361,7 +361,7 @@ fn loader_reports_comparisons_and_rankings_match_the_recording_in_every_zone() {
 #[test]
 fn a_stored_total_with_a_cost_no_model_has_is_not_reported() {
     let pricing = PricingStore::bundled();
-    let day = r#"{"byModel":{"gpt-5":{"inputTokens":10,"outputTokens":0,"costUSD":1},"no-rate":{"inputTokens":5,"outputTokens":0}},"totals":{"inputTokens":15,"outputTokens":0,"costUSD":9}}"#;
+    let day = r#"{"byModel":{"gpt-5":{"inputTokens":10,"outputTokens":0,"costUSD":1},"no-rate":{"inputTokens":5,"outputTokens":0}},"byProject":{"a/b":{"inputTokens":15,"outputTokens":0,"costUSD":9}},"totals":{"inputTokens":15,"outputTokens":0,"costUSD":9}}"#;
     let source = ZonedUsageSource {
         hostname: "box".to_owned(),
         timezone: "UTC".to_owned(),
@@ -371,6 +371,10 @@ fn a_stored_total_with_a_cost_no_model_has_is_not_reported() {
         taggable: true,
         days: serde_json::from_str(&format!(r#"{{"2026-04-05":{{"codex":{day}}}}}"#)).unwrap(),
     };
+    let written = merge_persisted_days(Some(&source.days), &MachineDays::new());
+    let written = &written[0]["codex"];
+    let project = written.by_project.as_ref().unwrap()["a/b"].cost_usd;
+    assert_eq!((written.totals.cost_usd, project), (Some(1.0), Some(1.0)), "a sync settles both");
     let loaded = merge_usage_sources(&pricing, vec![source]);
     let clock = Clock::fixed(now(), "UTC").unwrap();
     let context = ReportContext { pricing: &pricing, clock: &clock, now: now() };
@@ -378,7 +382,9 @@ fn a_stored_total_with_a_cost_no_model_has_is_not_reported() {
     let usage = build_usage_report(&context, &loaded, &options).unwrap().totals;
     let top = &top_days(&loaded.provider_data, 1, TopSort::Cost, &DateFilter::default())[0];
     let year = wrapped(&loaded.provider_data, 2026, clock.today()).unwrap().total;
+    let projects = top_projects(&loaded.provider_data, 1, TopSort::Cost, &DateFilter::default());
     assert_eq!((usage.cost_usd, usage.has_unpriced_tokens), (1.0, true));
+    assert_eq!(projects[0].cost, Some(1.0));
     assert_eq!((top.cost, top.unpriced_models.as_slice()), (Some(1.0), ["no-rate".to_owned()].as_slice()));
     assert_eq!((year.cost_usd, year.has_unpriced_tokens), (Some(1.0), true));
 }

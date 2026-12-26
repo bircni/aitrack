@@ -43,6 +43,22 @@ pub fn has_unpriced_usage(counts: &TokenCounts) -> bool {
         || (counts.input_tokens + counts.output_tokens > 0 && counts.cost_usd.is_none())
 }
 
+/// What a day's project costs are multiplied by when the day costs `total` rather than its stored total;
+/// `None` when it has no cost at all. A project has no models to price from, so its cost follows the day's,
+/// but only when the projects cover the whole day; otherwise each one's share is unknown.
+#[must_use]
+pub fn project_cost_share(day: &ProviderDay, total: Option<f64>) -> Option<f64> {
+    let tokens = |counts: &TokenCounts| counts.input_tokens + counts.output_tokens;
+    let covered = day.by_project.iter().flatten().map(|(_, counts)| tokens(counts)).sum::<u64>() == tokens(&day.totals);
+    match (day.totals.cost_usd, total) {
+        (Some(stored), Some(total)) if covered && stored > 0.0 && !approximately_equal(stored, total) => {
+            Some(total / stored)
+        }
+        (Some(_), None) if covered => None,
+        _ => Some(1.0),
+    }
+}
+
 /// A day costs what its models do. An older file's total can also hold the cost of one that lost its rate.
 pub fn settle_total_cost(day: &mut ProviderDay) {
     let cost = summed_cost(day.by_model.values());
@@ -51,6 +67,10 @@ pub fn settle_total_cost(day: &mut ProviderDay) {
         (total, cost) => total.is_none() && cost.is_none(),
     };
     if !settled {
+        let share = project_cost_share(day, cost);
+        for counts in day.by_project.iter_mut().flatten().map(|(_, counts)| counts) {
+            counts.cost_usd = counts.cost_usd.zip(share).map(|(cost, share)| cost * share);
+        }
         day.totals.cost_usd = cost;
     }
     if cost.is_some() && day.by_model.values().any(has_unpriced_usage) {
