@@ -145,6 +145,8 @@ fn project_usages(context: &ReportContext<'_>, loaded: &ZonedUsageData) -> Proje
 /// The calendar month so far, as `aitrack usage thismonth` counts it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MonthUsage {
+    /// The day it was counted up to.
+    pub day: Option<Day>,
     pub spent: f64,
     /// None while there is too little usage to tell.
     pub forecast: Option<f64>,
@@ -248,8 +250,9 @@ impl LoadedUsage {
     pub fn month(&self) -> MonthUsage {
         let report = build_usage_report(&self.context(), &self.data, &options(UsagePeriod::ThisMonth));
         let Ok(UsageReport { totals, .. }) = report else { return MonthUsage::default() };
-        let forecast = month_forecast(&self.data.provider_data, totals.cost_usd, self.today());
-        MonthUsage { spent: totals.cost_usd, forecast, partial: totals.has_unpriced_tokens }
+        let today = self.today();
+        let forecast = month_forecast(&self.data.provider_data, totals.cost_usd, today);
+        MonthUsage { day: Some(today), spent: totals.cost_usd, forecast, partial: totals.has_unpriced_tokens }
     }
 
     pub fn summary(self) -> UsageSummary {

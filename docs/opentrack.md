@@ -111,7 +111,7 @@ Keychain item, the one that is still valid is used. When the macOS Keychain prom
 Usage history comes from the local Claude/Codex logs. A provider turned off in Settings is neither
 read nor contacted. Usage is merged with the other machines in your aitrack data repo when one is configured (`aitrack init`). opentrack
 `git pull`s that repo every 30 minutes (can be turned off). It commits and pushes only when you
-press the sync button in the dashboard, which does what `aitrack sync` does for the providers that are on, including refusing
+press the sync button, which does what `aitrack sync` does for the providers that are on, including refusing
 a clone whose `origin` differs from `repoUrl`; that shows as a failed sync. The sync button does not
 read the logs of a provider that is turned off: the days that provider already has in this machine's
 synced file stay as they are (only [`compactAfterDays`](cli.md#compacting-old-history) still applies to them), and its newer usage is
@@ -144,7 +144,7 @@ A failed refresh, sync or settings save shows its error with a Retry. Until a fa
 succeeds, settings shared by another machine do not replace the changes it holds.
 
 Shortly after launch and every six hours, opentrack fetches `latest.json` from the latest
-GitHub release. When it lists a newer version, the dashboard offers **Install and restart**;
+GitHub release. When it lists a newer version, opentrack offers **Install and restart**;
 the download must carry a signature from the release key or it is refused. On Linux only
 the AppImage updates itself; a `.deb` install is told of the new version without that action. A release withdrawn
 after being offered stops being offered at the next check. Development builds never check.
@@ -238,13 +238,13 @@ not start them. The behaviour differs from macOS and Windows in a few places:
 
 - **Tray icon** — shown through AppIndicator / StatusNotifierItem. KDE Plasma, Xfce, Cinnamon
   and Ubuntu's GNOME session show it; stock GNOME needs the AppIndicator extension. A tray
-  click always opens the menu, so open the dashboard with **Open** there. The icon has no
+  click always opens the menu, so open the popup with **Open** there. The icon has no
   hover tooltip.
 - **Display backend** — opentrack runs through X11 (XWayland in a Wayland session) so it can
-  position the dashboard and register the global shortcut. Set `OPENTRACK_WAYLAND=1` to
-  override this; the dashboard is then placed by the compositor, typically in the centre, and
+  position the popup and register the global shortcut. Set `OPENTRACK_WAYLAND=1` to
+  override this; the popup is then placed by the compositor, typically in the centre, and
   the shortcut only fires while an XWayland window has focus.
-- **Popup position** — the dashboard opens in the top-right corner of the screen.
+- **Popup position** — the popup opens in the top-right corner of the screen.
 - **Global shortcut** — needs X11 or XWayland; without it Settings shows why it could not be
   registered.
 - **Launch at login** — writes `~/.config/autostart/opentrack.desktop`, pointing at the

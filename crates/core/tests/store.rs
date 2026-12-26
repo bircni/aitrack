@@ -86,6 +86,8 @@ fn version_3_totals_add_up_and_a_bad_tag_is_only_dropped() {
     assert_eq!((old.schema_version, old.machine_tag), (2, None));
     assert_eq!(canonical_days(&old.days)[0]["codex"].totals.cost_usd, None, "written back, no model has the cost");
     assert_eq!(check(3, "null").failure, Some(Failure::Corrupt));
+    let tag = check(2, r#"{"name":" my\n work ","updatedAt":"2026-03-08T10:00:00Z"}"#).machine.unwrap().machine_tag;
+    assert_eq!(tag.unwrap().name.as_deref(), Some("my work"));
 }
 
 struct NoRemotes;

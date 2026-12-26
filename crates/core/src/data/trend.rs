@@ -19,6 +19,8 @@ pub struct ProviderTrend {
     pub cost: f64,
     /// Over the same number of days before.
     pub previous: f64,
+    /// Some usage of the days before has no price.
+    pub previous_partial: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,9 +57,13 @@ pub fn trend(data: &ProviderData, length: i64, today: Day) -> Trend {
     let providers: Vec<ProviderTrend> = known(data)
         .map(|(provider, map)| {
             let days: Vec<f64> = (0..length).map(|index| cost_on(map, start.shift(index))).collect();
-            partial |= map.iter().any(|(day, e)| (start..=today).contains(day) && has_unpriced_usage(&e.counts));
+            let unpriced = |from: Day, to: Day| {
+                map.iter().any(|(day, e)| (from..=to).contains(day) && has_unpriced_usage(&e.counts))
+            };
+            partial |= unpriced(start, today);
             let previous = (1..=length).map(|index| cost_on(map, start.shift(-index))).sum();
-            ProviderTrend { provider, cost: days.iter().sum(), days, previous }
+            let previous_partial = unpriced(start.shift(-length), start.shift(-1));
+            ProviderTrend { provider, cost: days.iter().sum(), days, previous, previous_partial }
         })
         .collect();
     let covered = first_day(data).is_some_and(|first| first <= start.shift(-length));
@@ -113,7 +119,10 @@ mod tests {
         assert_eq!((month.cost, month.previous, month.partial), (63.0, Some(60.0), false));
         assert_eq!(trend(&steady(today, 59, 2.0), 30, today).previous, None);
         data["codex"][&today].counts.cost_usd = None;
-        assert!(trend(&data, 30, today).partial);
+        let unpriced = trend(&data, 30, today);
+        assert!(unpriced.partial && !unpriced.providers[0].previous_partial);
+        data["codex"][&day("2026-02-08")].counts.cost_usd = None;
+        assert!(trend(&data, 30, today).providers[0].previous_partial);
     }
 
     #[test]
