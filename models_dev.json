@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-12-26T20:58:16.232Z",
+  "retrievedAt": "2026-12-28T22:26:09.606Z",
   "models": {
     "anthropic/claude-fable-5": {
       "i": 10,
@@ -369,6 +369,13 @@
       "cw": 0.15,
       "cr": 0.015,
       "cre": false,
+      "cwe": false
+    },
+    "google-vertex/gemini-helium": {
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.075,
       "cwe": false
     },
     "google-vertex/gemini-nano-banana-2.1": {
