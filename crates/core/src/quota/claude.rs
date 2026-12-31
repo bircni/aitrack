@@ -245,12 +245,12 @@ fn claude_programs(home: &Path) -> Vec<PathBuf> {
     programs
 }
 
-/// Has Claude Code renew its own login: `auth status` does when it has expired, under its own lock, and sends no
-/// prompt. Whether it worked shows only in the login it saved.
+/// Has Claude Code renew its own login: `plugin list` does when it has expired, under its own lock, and sends no
+/// prompt; `auth status` only reports it. Whether it worked shows only in the login it saved.
 fn run_claude_code(programs: &[PathBuf], home: &Path) -> Result<(), String> {
     for program in programs {
         let program = program.to_string_lossy();
-        match crate::process::run(&program, &["auth", "status"], &[], Some(home), Some(RENEW_TIMEOUT)) {
+        match crate::process::run(&program, &["plugin", "list"], &[], Some(home), Some(RENEW_TIMEOUT)) {
             Ok(_) => return Ok(()),
             Err(RunError::Timeout) => return Err("Claude Code did not answer".into()),
             Err(RunError::Spawn(_)) => {}
@@ -374,10 +374,10 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let (missing, claude) = (home.path().join("missing"), home.path().join("claude"));
         run_claude_code(std::slice::from_ref(&missing), home.path()).unwrap_err();
-        // The shell runs `auth` as a script; executing a script just written can fail with "text file busy".
+        // The shell runs `plugin` as a script; executing a script just written can fail with "text file busy".
         std::os::unix::fs::symlink("/bin/sh", &claude).unwrap();
-        std::fs::write(home.path().join("auth"), r#": > "ran-$1""#).unwrap();
+        std::fs::write(home.path().join("plugin"), r#": > "ran-$1""#).unwrap();
         run_claude_code(&[missing, claude], home.path()).unwrap();
-        assert!(home.path().join("ran-status").exists(), "ran `auth status` at home");
+        assert!(home.path().join("ran-list").exists(), "ran `plugin list` at home");
     }
 }
