@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2027-01-01T06:51:29.127Z",
+  "retrievedAt": "2027-01-01T19:50:25.094Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -411,10 +411,10 @@
       "cwe": false
     },
     "gemini/gemini-3.6-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "gemini/gemini-3.7-flash": {
@@ -425,25 +425,25 @@
       "cwe": false
     },
     "gemini/gemini-3.8-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "gemini/gemini-3.8-flash-lite-tts": {
-      "i": 0.5,
-      "o": 6,
-      "cw": 0.5,
-      "cr": 0.049999999999999996,
+      "i": 1,
+      "o": 12,
+      "cw": 1,
+      "cr": 0.09999999999999999,
       "cre": false,
       "cwe": false
     },
     "gemini/gemini-3.8-flash-tts": {
-      "i": 0.5,
-      "o": 9,
-      "cw": 0.5,
-      "cr": 0.049999999999999996,
+      "i": 1,
+      "o": 18,
+      "cw": 1,
+      "cr": 0.09999999999999999,
       "cre": false,
       "cwe": false
     },
@@ -556,10 +556,10 @@
       "cwe": false
     },
     "gemini/gemini-flash-latest": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "gemini/gemini-flash-lite-latest": {
@@ -665,17 +665,17 @@
       "cwe": false
     },
     "gemini/gemini-robotics-er-2-preview": {
-      "i": 1,
-      "o": 5,
-      "cw": 1,
-      "cr": 0.09999999999999999,
+      "i": 2,
+      "o": 10,
+      "cw": 2,
+      "cr": 0.19999999999999998,
       "cwe": false
     },
     "gemini/gemini-robotics-er-2-streaming-preview": {
-      "i": 1,
-      "o": 5,
-      "cw": 1,
-      "cr": 0.09999999999999999,
+      "i": 2,
+      "o": 10,
+      "cw": 2,
+      "cr": 0.19999999999999998,
       "cre": false,
       "cwe": false
     },
