@@ -246,7 +246,7 @@ fn claude_programs(home: &Path) -> Vec<PathBuf> {
 }
 
 /// Has Claude Code renew its own login: `plugin list` does when it has expired, under its own lock, and sends no
-/// prompt; `auth status` only reports it. Whether it worked shows only in the login it saved.
+/// prompt. Whether it worked shows only in the login it saved.
 fn run_claude_code(programs: &[PathBuf], home: &Path) -> Result<(), String> {
     for program in programs {
         let program = program.to_string_lossy();
