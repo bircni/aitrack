@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2027-01-01T19:50:25.094Z",
+  "retrievedAt": "2027-01-02T06:07:14.532Z",
   "models": {
     "claude-fable-5": {
       "i": 10,
@@ -418,10 +418,10 @@
       "cwe": false
     },
     "gemini/gemini-3.7-flash": {
-      "i": 0.75,
-      "o": 3.75,
-      "cw": 0.75,
-      "cr": 0.075,
+      "i": 1.5,
+      "o": 7.5,
+      "cw": 1.5,
+      "cr": 0.15,
       "cwe": false
     },
     "gemini/gemini-3.8-flash": {
