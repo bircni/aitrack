@@ -28,7 +28,7 @@ raw-window-handle = "0.6.2"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 serde.workspace = true
 serde_json.workspace = true
-tray-icon = "0.28.0"
+tray-icon = "0.29.0"
 winit = { version = "0.30.13", default-features = false }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
